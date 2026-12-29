@@ -238,7 +238,12 @@ function Workspace({
   const update = (n: number, change: Partial<Item>) =>
     set(items.map((v, i) => (i === n ? { ...v, ...change } : v)));
   const remaining = items.filter((i) => i.question);
-  const open = remaining.slice(0, 5);
+  const [expanded, expand] = useState(false);
+  const [editor, edit] = useState<{
+    index: number;
+    initial: Partial<Item>;
+  } | null>(null);
+  const open = expanded ? remaining : remaining.slice(0, 5);
   const field = tab === 2 ? "brief" : "task";
   const value =
     tab === 1
@@ -284,39 +289,49 @@ function Workspace({
               : original}
           </blockquote>
           <p>
-            Rule-based demo. Check each quote for context. Select text above to
-            add a missed fact.
+            Local rules can miss or misread details. Check the original wording,
+            especially items marked Needs review. Select text here to add a
+            quote.
           </p>
-          <button
-            className="soft"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              const s = window.getSelection()?.toString();
-              const source =
-                s && original.includes(s)
-                  ? s
-                  : prompt("Enter an exact phrase from the request");
-              if (!source) return;
-              if (!source.trim() || !original.includes(source))
-                return alert("Use the exact wording from the request.");
-              set([
-                ...items,
-                {
-                  label: "Detail",
-                  sources: [source],
-                  brief: source,
-                  task: source,
-                  question: "",
-                  why: "",
-                },
-              ]);
-              show(0);
-              highlight(source);
-            }}
-          >
-            <Plus />
-            Add confirmed quote
-          </button>
+          {editor ? (
+            <EvidenceForm
+              key={editor.index}
+              original={original}
+              initial={editor.initial}
+              cancel={() => edit(null)}
+              save={(item) => {
+                if (editor.index === -1) set([...items, item]);
+                else update(editor.index, item);
+                highlight(item.sources[0] ?? "");
+                if (item.question) expand(true);
+                edit(null);
+              }}
+            />
+          ) : (
+            <>
+              <button
+                className="soft"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const selection = window.getSelection()?.toString() ?? "";
+                  edit({
+                    index: -1,
+                    initial: {
+                      sources: [original.includes(selection) ? selection : ""],
+                      review: true,
+                    },
+                  });
+                }}
+              >
+                <Plus />
+                Add quote
+              </button>
+              <button onClick={() => edit({ index: -1, initial: {} })}>
+                <Plus />
+                Add question
+              </button>
+            </>
+          )}
         </aside>
         <section className="card panel">
           <div className="tabs">
@@ -334,59 +349,78 @@ function Workspace({
                   quoting.
                 </p>
               )}
-              {["Confirmed", "Unclear", "Missing"].map((name, g) => {
-                const group = items.filter(
-                  (v) => (!v.question ? 0 : v.sources.length ? 1 : 2) === g,
-                );
-                return group.length ? (
-                  <section key={name}>
-                    <h3 className={"group g" + g}>
-                      {name} · {group.length}
-                    </h3>
-                    {group.map((v) => (
-                      <div className="detail" key={items.indexOf(v)}>
-                        <b>{v.label}</b>{" "}
-                        {v.reply ? (
-                          <div>Client reply · {v.reply}</div>
-                        ) : (
-                          v.sources.map((s) => (
+              {["Confirmed", "Unclear", "Missing", "Needs review"].map(
+                (name, g) => {
+                  const group = items.filter(
+                    (v) =>
+                      (!v.question
+                        ? 0
+                        : v.review
+                          ? 3
+                          : v.sources.length
+                            ? 1
+                            : 2) === g,
+                  );
+                  return group.length ? (
+                    <section key={name}>
+                      <h3 className={"group g" + g}>
+                        {name} · {group.length}
+                      </h3>
+                      {group.map((v) => (
+                        <div className="detail" key={items.indexOf(v)}>
+                          <b>{v.label}</b>{" "}
+                          {v.reply ? (
+                            <div>Client reply · {v.reply}</div>
+                          ) : (
+                            v.sources.map((s) => (
+                              <button
+                                key={s}
+                                className="quote"
+                                onClick={() => highlight(s)}
+                              >
+                                “{s}”
+                              </button>
+                            ))
+                          )}
+                          {v.question && v.sources.length === 1 && (
                             <button
-                              key={s}
-                              className="quote"
-                              onClick={() => highlight(s)}
+                              className="link"
+                              onClick={() =>
+                                edit({ index: items.indexOf(v), initial: v })
+                              }
                             >
-                              “{s}”
+                              Review quote
                             </button>
-                          ))
-                        )}
-                        {v.question ? (
-                          <p>
-                            {v.why} {v.question}
-                          </p>
-                        ) : (
-                          <button
-                            className="link"
-                            onClick={() => {
-                              update(items.indexOf(v), {
-                                question:
-                                  "Can you confirm this detail — " +
-                                  (v.reply || v.sources[0]) +
-                                  "?",
-                                brief: pending,
-                                task: pending,
-                                reply: undefined,
-                                why: "Flagged for review.",
-                              });
-                            }}
-                          >
-                            Mark unclear
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </section>
-                ) : null;
-              })}
+                          )}
+                          {v.question ? (
+                            <p>
+                              {v.why} {v.question}
+                            </p>
+                          ) : (
+                            <button
+                              className="link"
+                              onClick={() => {
+                                update(items.indexOf(v), {
+                                  question:
+                                    "Can you confirm this detail — " +
+                                    (v.reply || v.sources[0]) +
+                                    "?",
+                                  brief: pending,
+                                  task: pending,
+                                  reply: undefined,
+                                  why: "Flagged for review.",
+                                });
+                              }}
+                            >
+                              Mark unclear
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                  ) : null;
+                },
+              )}
               <button className="primary" onClick={() => show(1)}>
                 Review questions <ArrowRight />
               </button>
@@ -405,13 +439,15 @@ function Workspace({
               </div>
               <p>
                 {tab === 1
-                  ? "Up to five questions at a time, highest impact first. Edit before sending."
+                  ? "Highest impact first. Edit before sending. Copy includes the questions shown."
                   : "Edit any line before copying. Open decisions stay marked until confirmed."}
               </p>
               {tab === 1 && remaining.length > 5 && (
-                <p>
-                  {remaining.length - 5} more will appear as you resolve these.
-                </p>
+                <button className="link" onClick={() => expand(!expanded)}>
+                  {expanded
+                    ? "Show top five"
+                    : "Show all " + remaining.length + " questions"}
+                </button>
               )}
               {tab === 1 && notice && <p role="status">{notice}</p>}
               {tab === 1 && !open.length && <p>All questions answered.</p>}
@@ -450,7 +486,12 @@ function Workspace({
                             />
                           </label>
                           {issue ? (
-                            <p role="alert">{issue}</p>
+                            <>
+                              <p role="alert">{issue}</p>
+                              <button disabled className="primary">
+                                Accept
+                              </button>
+                            </>
                           ) : preview ? (
                             <>
                               <b>Proposed change · {v.label}</b>
@@ -534,6 +575,111 @@ function Workspace({
     </main>
   );
 }
+function EvidenceForm({
+  original,
+  initial,
+  save,
+  cancel,
+}: {
+  original: string;
+  initial: Partial<Item>;
+  save: (item: Item) => void;
+  cancel: () => void;
+}) {
+  const [status, choose] = useState(
+    !initial.sources?.length
+      ? "Missing"
+      : initial.review
+        ? "Needs review"
+        : initial.question
+          ? "Unclear"
+          : "Confirmed",
+  );
+  const [error, report] = useState("");
+  return (
+    <form
+      className="evidence"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new window.FormData(event.currentTarget);
+        const field = String(data.get("field") ?? "").trim();
+        const source = String(data.get("source") ?? "");
+        const question = String(data.get("question") ?? "").trim();
+        if (!field) return report("Name the field for this item.");
+        if (
+          status !== "Missing" &&
+          (!source.trim() || !original.includes(source))
+        )
+          return report("Use an exact quote from the original request.");
+        if (status !== "Confirmed" && !question)
+          return report("Add a question for this open decision.");
+        const value = status === "Confirmed" ? source : pending;
+        save({
+          label: field,
+          sources: status === "Missing" ? [] : [source],
+          question,
+          review: status === "Needs review",
+          brief: value,
+          task: value,
+          why: question ? "Added for client review." : "",
+        });
+      }}
+    >
+      <label>
+        Field
+        <textarea
+          name="field"
+          rows={1}
+          defaultValue={initial.label}
+          placeholder="e.g. Materials"
+        />
+      </label>
+      <label>
+        Status
+        <select
+          name="status"
+          value={status}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {["Needs review", "Unclear", "Confirmed", "Missing"].map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+      </label>
+      {status !== "Missing" && (
+        <label>
+          Exact quote
+          <textarea
+            key="quote"
+            name="source"
+            defaultValue={initial.sources?.[0]}
+          />
+        </label>
+      )}
+      {status !== "Confirmed" && (
+        <label>
+          Question
+          <textarea
+            key="question"
+            name="question"
+            defaultValue={initial.question}
+            placeholder="What should we clarify?"
+          />
+        </label>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="row">
+        <button className="soft" type="submit">
+          Save item
+        </button>
+        <button type="button" onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Edit({
   value,
   label,

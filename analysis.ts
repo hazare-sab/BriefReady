@@ -1,3 +1,13 @@
+import {
+  commitment,
+  constraint,
+  directive,
+  disagreements,
+  exclusion,
+  hasRemainder,
+  instruction,
+  tentative,
+} from "./evidence.ts";
 export const sample =
   "We need a bike repair shop website with online booking ASAP. We’ll send the photos.";
 export const pending = "To be confirmed.";
@@ -9,6 +19,7 @@ export type Item = {
   brief: string;
   task: string;
   reply?: string;
+  review?: boolean;
 };
 // Extract spans directly from the input. Never reconstruct an implied verb or object.
 const vague =
@@ -24,7 +35,10 @@ function extractFeatures(sentence: string, title?: string) {
   const raw = sentence.trim().replace(/[.!?]$/, "");
   const tail =
     title && raw.includes(title)
-      ? raw.slice(raw.indexOf(title) + title.length).trim()
+      ? raw
+          .slice(raw.indexOf(title) + title.length)
+          .trim()
+          .replace(/^,\s*/, "")
       : raw;
   // A capability marker introduces a list whose verbs share the same subject.
   const marker =
@@ -90,7 +104,7 @@ const instantConfirmation =
   /\b(?:(?:instant(?:ly)?|immediate(?:ly)?|automatic(?:ally)?|auto[- ]?)\s*confirm(?:ation|ed|s)?|confirm(?:ed|ation|s)?(?:\s+(?:all|each|every|the|a|new|bookings?|appointments?|reservations?)){0,4}\s+(?:instantly|immediately|automatically))\b/i;
 function instructions(line: string) {
   return clean(line)
-    .split(/\s+(?:and|or|yet|while|whereas)\s+|,\s*/i)
+    .split(/\s+(?:and|or|yet|while|whereas|however)\s+|,\s*/i)
     .map((part) => part.trim());
 }
 function confirmationMethods(lines: string[]) {
@@ -121,6 +135,7 @@ function stripCourtesy(s: string) {
   return s
     .trim()
     .replace(courtesy, "")
+    .replace(courtesy, "")
     .replace(/,\s*(?:thanks|thank you|cheers)[.!]?$/i, "")
     .trim();
 }
@@ -142,14 +157,29 @@ function withoutTiming(s: string) {
 // Split only when the next clause introduces a new decision, actor or phase.
 // Keep an optional list under its qualifier, and never split the comma in a date.
 function clauses(text: string) {
-  return (text.match(/[^.!?;\n]+[.!?]?/g) ?? [])
+  return (text.match(/(?:[^.!?;\n]|\.(?=\d))+[.!?]?/g) ?? [])
+    .map((s) => s.trim().replace(/^[-•*]\s+/, ""))
+    .flatMap((s) =>
+      !s.endsWith("?") && (s.match(datePattern)?.length ?? 0) < 2
+        ? s.split(/,\s*(?=ideally\b|preferably\b)/i)
+        : [s],
+    )
+    .flatMap((s) =>
+      s.endsWith("?")
+        ? [s]
+        : s.split(
+            /,?\s+(?=without\b|excluding\b)|(?:,\s*|\s+and\s+)(?=(?:do not|don['’]t|exclude|omit|no |optional|if |unless |subject to|maybe |possibly |we['’]ll |our team will )\b)/i,
+          ),
+    )
     .flatMap((sentence) =>
-      sentence.split(
-        /\s*,?\s+but\s+|(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:we|they|i|our team)\s+)?(?:may(?! \d)|might|could|possibly|maybe|later|eventually|optionally|perhaps|will send|will provide)\b)/i,
-      ),
+      sentence.endsWith("?")
+        ? [sentence]
+        : sentence.split(
+            /\s*,?\s+but\s+|(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:we|they|i|our team)\s+)?(?:may(?! \d)|might|could|possibly|maybe|later|eventually|optionally|perhaps|will send|will provide)\b)/i,
+          ),
     )
     .flatMap((s) => {
-      if (cautious.test(s)) return [s.trim()];
+      if (isOpen(s)) return [s.trim()];
       return s
         .split(
           /(?:,\s*(?:and\s+)?|\s+(?:and|then)\s+)(?=(?:(?:public|soft|internal|final) )?(?:pilot|alpha|beta|launch|release|rollout|handoff|phase \w+|go live|deadline)\b|(?:our |the )?[\w'-]+ (?:must|needs?|shall|provides?|supplies|will (?:send|share|supply|provide))\b)/i,
@@ -159,8 +189,24 @@ function clauses(text: string) {
     .map(stripCourtesy)
     .filter(Boolean);
 }
-const cautious =
-  /\b(might|may(?! \d)|later|possibly|maybe|could|optional|optionally|someday|in the future|eventually|considering|never|no|not|without|perhaps|if|unless|subject to|pending approval|depending on|post[- ]launch|future|already|unsure|tentative|TBD|unknown|to be confirmed)\b|n['’]t\b|\?/i;
+function isOpen(s: string) {
+  // Timing preferences with competing dates belong to the deadline check.
+  const candidate =
+    (s.match(datePattern)?.length ?? 0) > 1
+      ? s.replace(/\bideally\b/gi, "")
+      : s;
+  return (
+    (/\bor\b/i.test(candidate) &&
+      !/\bon or before\b/i.test(candidate) &&
+      !confirmationMethods([candidate]).conflict &&
+      (candidate.match(datePattern)?.length ?? 0) < 2) ||
+    tentative.test(candidate) ||
+    exclusion.test(candidate) ||
+    /\b(?:already|unknown|would you|can you|should we|can we|do you|is it possible|are you able|have not)\b|n['’]t\b/i.test(
+      candidate,
+    )
+  );
+}
 
 type Add = (
   label: string,
@@ -172,7 +218,14 @@ function milestones(lines: string[], launch: string, add: Add) {
   const groups = new Map<string, Map<string, string>>();
   const main = launch ? "Launch date" : "Deadline";
   for (const line of lines) {
-    const phase = line.match(phasePattern);
+    // Non-final events can be named by the client rather than our phase vocabulary.
+    const named =
+      !directive.test(line) && !roleRequirement.test(line)
+        ? line.match(
+            /^[\p{L}][\p{L} &'’-]{0,40}?(?= (?:by|on) (?:\d|[A-Za-z]+ \d))/u,
+          )
+        : null;
+    const phase = line.match(phasePattern) ?? named;
     const dates = line.match(datePattern);
     if (!dates || responsibility.test(line)) continue;
     if (!phase && !timingCue.test(line)) continue;
@@ -246,13 +299,29 @@ export function analyze(text: string) {
     const value = question ? pending : sources[0];
     items.push({ label, sources, question, why, brief: value, task: value });
   }
-  const sentences = clauses(text);
-  const definite = sentences.filter((s) => !cautious.test(s));
+  const all = clauses(text);
+  const conflicts = disagreements(
+    all.filter((s) => !s.endsWith("?")).map(clean),
+  );
+  const withheld = new Set(conflicts.flatMap((c) => c.sources));
+  for (const { name, sources } of conflicts)
+    add(
+      "Conflict",
+      sources,
+      "Which instruction applies for " +
+        name +
+        " — " +
+        sources.map((q) => "“" + q + "”").join(" or ") +
+        "?",
+      "These instructions disagree. The choice changes the work to quote.",
+    );
+  const sentences = all.filter((s) => !withheld.has(clean(s)));
+  const definite = sentences.filter((s) => !isOpen(s));
   const project =
     /\b(?:[\w-]+ ){0,4}(?:web\s?site|web app|mobile app|app(?:lication)?|dashboard|logo|brochure|video|poster|landing page|platform|newsletter|presentation|brand identity|report|store|portal)\b/i;
 
   const titles = definite
-    .filter((s) => !responsibility.test(s))
+    .filter((s) => !responsibility.test(s) && directive.test(s))
     .map(
       (s) =>
         s
@@ -269,8 +338,26 @@ export function analyze(text: string) {
           .match(project)?.[0],
     )
     .filter((s): s is string => !!s);
+  // Preserve a clear request even when its object is outside the project vocabulary.
+  const generic = definite.find(
+    (s) =>
+      directive.test(s) &&
+      !responsibility.test(s) &&
+      !s.match(project) &&
+      !s.match(vague) &&
+      !s.match(phasePattern) &&
+      !/^(?:we|i) (?:need|want) (?:it|this|that)\b/i.test(s),
+  );
+  if (!titles.length && generic) {
+    const work = withoutTiming(clean(generic))
+      .split(/,|\s+(?:where|with|including|and (?:we|our))\s+/i)[0]
+      .trim();
+    if (directive.test(work)) titles.push(work);
+  }
   if (titles.length) {
-    const first = definite.find((s) => s.includes(titles[0]))!;
+    const first = definite.find(
+      (s) => directive.test(s) && s.includes(titles[0]),
+    )!;
     const rest = first.slice(first.indexOf(titles[0]) + titles[0].length);
     const context = rest.match(
       /^ for [^,.;!?]+?(?= (?:with|that|where|which|including|by|so|and|to|launch)\b|[,.;!?]|$)/i,
@@ -284,7 +371,9 @@ export function analyze(text: string) {
       "What should we deliver, and who will use it?",
       "The deliverable determines which skills, tools and design work the quote needs.",
     );
-  const site = /site|landing page/i.test(titles[0]?.split(/ for /i)[0] || "");
+  const site = /(?:web\s?site|landing page)\b/i.test(
+    titles[0]?.split(/ for /i)[0] || "",
+  );
   const app = /\bapp(?:lication)?\b/i.test(titles[0]?.split(/ for /i)[0] || "");
   const dashboard = /dashboard/i.test(titles[0] || "");
   const methods = confirmationMethods(definite);
@@ -305,12 +394,31 @@ export function analyze(text: string) {
       add("Client materials", [clean(s)]);
       continue;
     }
+    const phrase = clean(s);
+    if (phrase === titles[0]) continue;
+    if (!directive.test(phrase) && /^(?:we|i) can\b/i.test(phrase)) continue;
+    if (
+      commitment.test(phrase) &&
+      !/will (?:approve|sign off|be able to)/i.test(phrase)
+    ) {
+      add("Responsibility", [phrase]);
+      continue;
+    }
+    if (
+      constraint.test(phrase) &&
+      !s.includes(titles[0] ?? "\0") &&
+      !s.match(datePattern) &&
+      !s.match(vague)
+    ) {
+      add("Constraint", [phrase]);
+      continue;
+    }
     const role = s.match(roleRequirement);
     const direct =
       role &&
       !/^(it|we|i|this|the app|the site)$/i.test(role[1]) &&
       (!titles.length || !s.includes(titles[0]));
-    if (direct) {
+    if (direct && !/\bor\b/i.test(phrase)) {
       // Keep coordinated verbs with a shared object together, e.g. “view and edit reports”.
       const parts = clean(s).split(
         /,\s*(?:and )?| and (?=(?:get|receive|send|track|export|download|manage|upload|view|create|share|filter|generate|pay|update|schedule|see)\s+)/i,
@@ -322,7 +430,19 @@ export function analyze(text: string) {
         }
       continue;
     }
-    for (const phrase of extractFeatures(s, titles[0])) {
+    const extracted = extractFeatures(s, titles[0]);
+    if (
+      !extracted.length &&
+      !phrase.match(vague) &&
+      !phrase.match(phasePattern) &&
+      !phrase.includes(titles[0] ?? "\0") &&
+      (instruction.test(phrase) || directive.test(phrase))
+    ) {
+      add("Work", [phrase]);
+      features.add(phrase);
+      continue;
+    }
+    for (const phrase of extracted) {
       if (!features.has(phrase)) add("Feature", [phrase]);
       features.add(phrase);
     }
@@ -485,6 +605,48 @@ export function analyze(text: string) {
       "Connecting an external service can require access, setup and failure handling.",
     );
   }
+  const general = !site && !app && !dashboard;
+  if (general && sentences.length) {
+    const context = definite.join(" ");
+    if (
+      !/\b(?:for|audience|users?|roles?|attendees?|participants?)\b/i.test(
+        context,
+      )
+    )
+      add(
+        "Audience",
+        [],
+        "Who will use or receive the work, and what do they need from it?",
+        "Different audiences can require different versions or handoffs.",
+      );
+    if (
+      !items.some((i) =>
+        ["Client materials", "Responsibility"].includes(i.label),
+      )
+    )
+      add(
+        "Responsibilities",
+        [],
+        "Which inputs will you supply, and who handles each step?",
+        "Missing inputs can delay the start or add work.",
+      );
+    if (!items.some((i) => i.label === "Constraint"))
+      add(
+        "Constraints",
+        [],
+        "Are there limits on cost, quantity, materials or format?",
+        "Limits affect the available production methods.",
+      );
+    if (!/\b(?:process|steps|workflow|procedure)\b/i.test(context))
+      add(
+        "Process",
+        [],
+        "What steps or reviews must happen before delivery?",
+        "Extra review stages may affect the schedule.",
+      );
+  }
+  const evidence = items.flatMap((i) => i.sources);
+  if (methods.conflict) evidence.push(...booking);
   // Only raise a catch-all after all targeted matchers have run.
   for (const s of sentences) {
     const phrase = clean(s);
@@ -496,23 +658,29 @@ export function analyze(text: string) {
         "Should we keep “" + phrase + "” outside the initial scope?",
         "This is unconfirmed. Including it now could change the launch estimate.",
       );
-    else if (cautious.test(s))
+    else if (exclusion.test(s) && !tentative.test(s))
+      add(
+        "Exclusion",
+        [phrase],
+        "What should stay outside the scope given “" + phrase + "”?",
+        "This was not included as a deliverable.",
+      );
+    else if (isOpen(s))
       add(
         "Scope check",
         [phrase],
         "What, if anything, should be included now from “" + phrase + "”?",
         "This wording may describe a possibility or exclusion.",
       );
-    else if (
-      !s.match(vague) &&
-      !items.some((i) => i.sources.some((q) => s.includes(q)))
-    )
+    else if (hasRemainder(phrase, evidence)) {
       add(
         "Detail",
         [phrase],
-        "How should we interpret “" + phrase + "”?",
-        "Review this detail before including it.",
+        "What outcome or acceptance check should we use for “" + phrase + "”?",
+        "The rules could not interpret all of this wording. Check it before quoting.",
       );
+      items[items.length - 1].review = true;
+    }
   }
   // Ask about functionality before sign-off, keeping insertion order within a priority.
   function priority(item: Item) {
@@ -532,7 +700,7 @@ export function analyze(text: string) {
       ].includes(item.label)
     )
       return 2;
-    if (item.label === "Requirement") return 3;
+    if (item.review || item.label === "Requirement") return 3;
     if (["Detail", "Scope check", "Possible later phase"].includes(item.label))
       return 5;
     return 4;
@@ -549,7 +717,13 @@ export function replyIssue(reply: string) {
     /\b(?:not (?:quite |really )?(?:sure|certain|decided|confirmed|ready)|unsure|undecided|unknown|tbd|tbc|to be (?:decided|confirmed|determined)|(?:do not|don['’]t) know|haven['’]t decided|no idea|no decision|can['’]t (?:say|confirm)|still deciding)\b/i;
   const deferred =
     /\b(?:let me|let us|(?:i|we)(?:['’]ll| will| need to| have to| must)|need to) (?:first )?(?:check(?! availability| the calendar| each booking)|ask|discuss|consult|find out|think|decide|get back|circle back|follow up)\b|^(?:maybe|perhaps|possibly|later|pending|not yet|will confirm|will check|we['’]ll see)\b/i;
-  if (uncertain.test(text) || deferred.test(text))
+  if (
+    uncertain.test(text) ||
+    deferred.test(text) ||
+    /^(?:I |we )?(?:will )?(?:check with|ask my|let you know|still waiting|waiting for|awaiting|need more time|no answer|not decided|to be discussed)\b/i.test(
+      text,
+    )
+  )
     return "The client hasn’t given a definite answer yet. This question stays open. Enter a confirmed decision to preview changes.";
   return "";
 }
