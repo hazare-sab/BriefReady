@@ -73,25 +73,125 @@ function extractFeatures(sentence: string, title?: string) {
   return features;
 }
 
+const responsibility =
+  /^(?:we|i|(?:our|the|client['’]s) [\w -]{1,40}|client)(?:['’]ll| will| shall| agree to| is responsible for)? (?:sends?|suppl(?:y|ies)|provides?|shares?|delivers?|prepares?|writes?|submits?|uploads?|furnishes?|hand(?:s)? over|providing|supplying)\b/i;
+const roleRequirement =
+  /^([\w'-]+(?: [\w'-]+){0,3}) (?:must|should|shall|can|needs?|requires?|will be able to)\s+/i;
+const datePattern =
+  /\b(?:\d{4}-\d\d-\d\d|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}(?:,? \d{4})?|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{4})?)\b/gi;
+const phasePattern =
+  /\b(?:pilot|alpha|beta|prototype|mockups?|demo|first draft|draft|review|testing|handoff|phase \w+|(?:public |final |soft |internal )?(?:launch|rollout|release|delivery)|go live|deadline|due|deliver|finish|ready)\b/i;
+const clean = (s: string) => s.trim().replace(/[.!?]$/, "");
+
+// Split only when the next clause introduces a new decision, actor or phase.
+// Keep an optional list under its qualifier, and never split the comma in a date.
+function clauses(text: string) {
+  return (text.match(/[^.!?;\n]+[.!?]?/g) ?? [])
+    .flatMap((sentence) =>
+      sentence.split(
+        /\s*,?\s+but\s+|(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:(?:we|they|i|our team)\s+)?(?:may(?! \d)|might|could|possibly|maybe|later|eventually|optionally|perhaps|will send|will provide)\b)/i,
+      ),
+    )
+    .flatMap((s) => {
+      if (cautious.test(s)) return [s.trim()];
+      return s
+        .split(
+          /(?:,\s*(?:and\s+)?|\s+(?:and|then)\s+)(?=(?:(?:public|soft|internal|final) )?(?:pilot|alpha|beta|launch|release|rollout|handoff|phase \w+|go live|deadline)\b|(?:our |the )?[\w'-]+ (?:must|needs?|shall|provides?|supplies|will (?:send|share|supply|provide))\b)/i,
+        )
+        .map((part) => part.trim());
+    })
+    .filter(Boolean);
+}
+const cautious =
+  /\b(might|may(?! \d)|later|possibly|maybe|could|optional|optionally|someday|in the future|eventually|considering|never|no|not|without|perhaps|if|unless|subject to|pending approval|depending on|post[- ]launch|future|already|unsure|tentative|TBD|unknown|to be confirmed)\b|n['’]t\b|\?/i;
+
+type Add = (
+  label: string,
+  sources: string[],
+  question?: string,
+  why?: string,
+) => void;
+function milestones(lines: string[], launch: string, add: Add) {
+  const groups = new Map<string, Map<string, string>>();
+  const main = launch ? "Launch date" : "Deadline";
+  for (const line of lines) {
+    const phase = line.match(phasePattern);
+    const dates = line.match(datePattern);
+    if (!dates || responsibility.test(line)) continue;
+    if (!phase && !/\bby\b/i.test(line)) continue;
+    const name = phase?.[0] ?? "";
+    const delivery =
+      /^(?:public |final )?(?:launch|rollout|release|delivery|go live|deadline|due|deliver|finish|ready)$/i.test(
+        name,
+      );
+    const key =
+      !phase || delivery
+        ? main
+        : name[0].toUpperCase() + name.slice(1).toLowerCase();
+    // A pilot at another location is a separate event, not a revised date.
+    const location =
+      phase &&
+      line
+        .slice((phase.index ?? 0) + name.length)
+        .match(/^ (?:at|in|for) .+?(?= (?:on|by|from)\b| \d|$)/i)?.[0];
+    const group = location ? key + location.toLowerCase() : key;
+    const values = groups.get(group) ?? new Map<string, string>();
+    for (const date of dates) {
+      // Keep named milestones and locations in the quote, not just their dates.
+      const quote =
+        phase && (key !== main || /^(public|final) /i.test(name))
+          ? clean(line).slice(phase.index)
+          : date;
+      values.set(date, quote);
+    }
+    groups.set(group, values);
+  }
+  for (const [key, values] of groups) {
+    if (values.size === 1)
+      add(key.split(/ (?:at|in|for) /)[0], [...values.values()]);
+    else
+      add(
+        key,
+        [...values.keys()],
+        "Which date should we use for " + key.toLowerCase() + "?",
+        "These dates differ for the same milestone. Choosing the earlier date could reduce the time for testing.",
+      );
+  }
+  if (!groups.has(main)) {
+    const timing = [
+      ...new Set(
+        lines.flatMap(
+          (s) =>
+            s.match(
+              /\b(?:ASAP|soon|urgent(?:ly)?|quickly|as soon as possible|next week)\b/gi,
+            ) ?? [],
+        ),
+      ),
+    ];
+    add(
+      main,
+      timing,
+      launch
+        ? "When should the " + launch + " launch?"
+        : "What is the delivery deadline?",
+      "A tight deadline may require moving some features to a later release.",
+    );
+  }
+}
+
 export function analyze(text: string) {
   const items: Item[] = [];
   function add(label: string, sources: string[], question = "", why = "") {
     const value = question ? pending : sources[0];
     items.push({ label, sources, question, why, brief: value, task: value });
   }
-  // Keep a qualified list together, but separate a new tentative clause.
-  const sentences = (text.match(/[^.!?;\n]+[.!?]?/g) || []).flatMap((s) =>
-    s.split(
-      /\s*,?\s+but\s+|(?:,\s*|\s+and\s+)(?=(?:(?:we|they|i)\s+)?(?:may(?! \d)|might|could|possibly|maybe|later|eventually|optionally|perhaps|will send)\b)/i,
-    ),
-  );
-  const cautious =
-    /\b(might|may(?! \d)|later|possibly|maybe|could|optional|optionally|someday|in the future|eventually|considering|never|no|not|without|perhaps|if|existing|already|unsure|possibly|tentative|TBD|unknown|to be confirmed)\b|n['’]t\b|\?/i;
+  const sentences = clauses(text);
   const definite = sentences.filter((s) => !cautious.test(s));
   const project =
     /\b(?:[\w-]+ ){0,4}(?:web\s?site|web app|mobile app|app(?:lication)?|dashboard|logo|brochure|video|poster|landing page|platform|newsletter|presentation|brand identity|report|store|portal)\b/i;
-  const clean = (s: string) => s.trim().replace(/[.!?]$/, "");
+
   const titles = definite
+    .filter((s) => !responsibility.test(s))
     .map(
       (s) =>
         s
@@ -108,25 +208,52 @@ export function analyze(text: string) {
           .match(project)?.[0],
     )
     .filter((s): s is string => !!s);
-  if (titles.length) add("Project", [titles[0]]);
-  else
+  if (titles.length) {
+    const first = definite.find((s) => s.includes(titles[0]))!;
+    const rest = first.slice(first.indexOf(titles[0]) + titles[0].length);
+    const context = rest.match(
+      /^ for [^,.;!?]+?(?= (?:with|that|where|which|including|by|so|and|to|launch)\b|[,.;!?]|$)/i,
+    );
+    if (context) titles[0] += context[0];
+    add("Project", [titles[0]]);
+  } else
     add(
       "Project",
       [],
       "What should we deliver, and who will use it?",
       "The deliverable determines which skills, tools and design work the quote needs.",
     );
-  const site = /site|landing page/i.test(titles[0] || "");
-  const app = /app/i.test(titles[0] || "");
+  const site = /site|landing page/i.test(titles[0]?.split(/ for /i)[0] || "");
+  const app = /\bapp(?:lication)?\b/i.test(titles[0]?.split(/ for /i)[0] || "");
   const dashboard = /dashboard/i.test(titles[0] || "");
+  const features = new Set<string>();
   for (const s of definite) {
-    const materials = s.match(
-      /\b(?:we|I|client)(?:['’]ll| will| can)? (?:send|supply|provide|share) [^.!?,;]+/i,
-    );
-    if (materials && !/ can /i.test(materials[0]))
-      add("Client materials", [materials[0]]);
+    if (responsibility.test(s)) {
+      add("Client materials", [clean(s)]);
+      continue;
+    }
+    const role = s.match(roleRequirement);
+    const direct =
+      role &&
+      !/^(it|we|i|this|the app|the site)$/i.test(role[1]) &&
+      (!titles.length || !s.includes(titles[0]));
+    if (direct) {
+      // Keep coordinated verbs with a shared object together, e.g. “view and edit reports”.
+      const parts = clean(s).split(
+        /,\s*(?:and )?| and (?=(?:get|receive|send|track|export|download|manage|upload|view|create|share|filter|generate|pay|update|schedule|see)\s+)/i,
+      );
+      for (const part of parts)
+        if (part.trim()) {
+          features.add(part.trim());
+          add("Feature (" + role[1] + ")", [part.trim()]);
+        }
+      continue;
+    }
+    for (const phrase of extractFeatures(s, titles[0])) {
+      if (!features.has(phrase)) add("Feature", [phrase]);
+      features.add(phrase);
+    }
   }
-
   const definiteMatches = (regex: RegExp) => [
     ...new Set(definite.flatMap((s) => s.match(regex) ?? [])),
   ];
@@ -146,45 +273,54 @@ export function analyze(text: string) {
       "Should bookings be confirmed by phone or instantly?",
       "Instant confirmation requires availability checks. Phone confirmation leaves that decision to staff.",
     );
-  else if (booking.length)
+  else if (
+    [...features, titles[0] ?? ""].some((f) =>
+      /\b(?:book|reserve|schedule appointments?|make (?:a )?booking|manage bookings?|booking system|booking (?:web |mobile )?app)\b/i.test(
+        f,
+      ),
+    )
+  ) {
+    if (!methods.length)
+      add(
+        "Booking process",
+        [],
+        "How should availability be checked and a booking confirmed?",
+        "Real-time confirmation needs availability checks. Manual approval needs a way for staff to respond.",
+      );
+  } else if (booking.length)
     add(
       "Booking",
       [booking[0]],
       "What should booking do — collect a request, link to an existing system, or reserve a slot?",
       "Live reservations require availability checks. A request form may only need a callback.",
     );
-  // A date for supplying assets or a pilot is not a launch commitment.
-  const schedule = definite.filter(
-    (s) =>
-      /\b(?:launch|deadline|due|deliver|finish|go live|ready)\b/i.test(s) &&
-      !/\b(?:pilot|photos?|assets?|content|mockups?|draft)\b/i.test(s),
-  );
-  const dates = [
-    ...new Set(
-      schedule.flatMap(
-        (s) =>
-          s.match(
-            /\b(?:\d{4}-\d\d-\d\d|\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}(?:,? \d{4})?|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{4})?)\b/gi,
-          ) || [],
-      ),
-    ),
-  ];
-  const timing = definiteMatches(
-    /\b(?:ASAP|soon|urgent(?:ly)?|quickly|as soon as possible|next week)\b/gi,
-  );
-  const launch = site || app;
-  add(
-    launch ? "Launch date" : "Deadline",
-    dates.length ? dates : timing,
-    dates.length === 1
-      ? ""
-      : launch
-        ? "When should the " + (site ? "site" : "app") + " launch?"
-        : "What is the delivery deadline?",
-    dates.length > 1
-      ? "Multiple dates appear. Confirm which one applies."
-      : "A tight deadline may require moving some features to a later release.",
-  );
+  const capabilities = [...features].join(" ");
+  if (/\b(?:cancel|cancellation|cancellations)\b/i.test(capabilities))
+    add(
+      "Cancellation rules",
+      [],
+      "What cancellation limits and notifications should apply?",
+      "A cutoff requires time checks and may need an override for staff.",
+    );
+  if (/\breminders?\b/i.test(capabilities))
+    add(
+      "Reminder delivery",
+      [],
+      "Which service should send reminders, and how should failed deliveries be handled?",
+      "Provider setup and retries affect integration and testing work.",
+    );
+  if (
+    /\b(?:block|close|disable|black out|exclude)\b.*\b(?:holidays?|dates?|days?|availability|time slots?|hours?)\b/i.test(
+      capabilities,
+    )
+  )
+    add(
+      "Availability rules",
+      [],
+      "Who can block time, where do blocks apply, and what happens to existing bookings?",
+      "Shared versus individual calendars change permission checks and conflict handling.",
+    );
+  milestones(definite, site ? "site" : app ? "app" : "", add);
   const scope = definite.find((s) =>
     /^(?:pages|screens|metrics|deliverables)\s*[:–-]\s*\w/i.test(s.trim()),
   );
@@ -213,13 +349,6 @@ export function analyze(text: string) {
       "Who will approve the work, and what will they check?",
       "Multiple reviewers can add revision rounds and extend delivery.",
     );
-  const features = new Set(
-    definite.flatMap((s) => extractFeatures(s, titles[0])),
-  );
-  for (const phrase of features) {
-    if (!items.some((i) => i.sources.includes(phrase)))
-      add("Feature", [phrase]);
-  }
   // An explicit exclusion also answers the corresponding implementation question.
   // It remains visible for review, never as a positive deliverable.
   const exclusions = sentences.filter((s) => /\b(?:no|without|not)\b/i.test(s));
@@ -279,8 +408,8 @@ export function analyze(text: string) {
     /\b(?:notifications?|integrations?)\b/gi,
   )) {
     add(
-      "Requirement",
-      [phrase],
+      phrase + " setup",
+      [...features].some((f) => f.includes(phrase)) ? [] : [phrase],
       "What should trigger “" +
         phrase +
         "”, and which systems should be involved?",
@@ -291,7 +420,14 @@ export function analyze(text: string) {
   for (const s of sentences) {
     const phrase = clean(s);
     if (!phrase) continue;
-    if (cautious.test(s))
+    if (/\b(?:later|future|eventually|post[- ]launch|someday)\b/i.test(s))
+      add(
+        "Possible later phase",
+        [phrase],
+        "Should we keep “" + phrase + "” outside the initial scope?",
+        "This is unconfirmed. Including it now could change the launch estimate.",
+      );
+    else if (cautious.test(s))
       add(
         "Scope check",
         [phrase],
@@ -314,14 +450,22 @@ export function analyze(text: string) {
     if (!item.question) return 0;
     if (
       item.label === "Project" ||
-      ["Booking", "Order process", "Fulfilment", "Payment"].includes(
-        item.label,
-      ) ||
+      [
+        "Booking",
+        "Booking process",
+        "Cancellation rules",
+        "Reminder delivery",
+        "Availability rules",
+        "Order process",
+        "Fulfilment",
+        "Payment",
+      ].includes(item.label) ||
       item.sources.length > 1
     )
       return 1;
     if (item.label === "Requirement") return 2;
-    if (["Detail", "Scope check"].includes(item.label)) return 4;
+    if (["Detail", "Scope check", "Possible later phase"].includes(item.label))
+      return 4;
     return 3;
   }
   return items.sort((a, b) => priority(a) - priority(b));
