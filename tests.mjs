@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyze, sample, pending } from "./analysis.ts";
+import { analyze, sample, pending, accept, replyIssue } from "./analysis.ts";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
@@ -95,6 +95,19 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await click("Copy");
   assert.match(copied, /Who signs off/);
   const questions = copied;
+  await click("Add reply");
+  await type(1, "Not sure yet, let me check with my partner");
+  await click("Preview changes");
+  assert.match(
+    document.querySelector('[role="alert"]').textContent,
+    /stays open/,
+  );
+  assert.ok(!all("button").some((b) => b.textContent.trim() === "Accept"));
+  await click("Copy");
+  assert.equal(copied, questions);
+  await type(1, "Use a callback form.");
+  await click("Preview changes");
+  await click("Reject");
   for (const action of ["Reject", "Accept"]) {
     await click("Add reply");
     await type(1, "Call to confirm each booking.");
@@ -317,4 +330,104 @@ test("location-specific milestones stay distinct and conflicting launches stay o
     result.find((i) => i.label === "Deadline" && i.question).sources,
     ["April 5", "April 8"],
   );
+});
+
+test("conflicting confirmation methods stay out of all confirmed fields", () => {
+  for (const [a, b] of [
+    ["call to confirm every booking", "bookings must be confirmed instantly"],
+    [
+      "Staff must confirm reservations by phone",
+      "Automatically confirm every reservation",
+    ],
+    [
+      "We will call customers to confirm",
+      "Appointments are immediately confirmed",
+    ],
+    ["Phone confirmation", "Instant confirmation"],
+  ]) {
+    const items = analyze("Build a booking web app. " + a + ". " + b + ".");
+    const open = items.filter((i) => i.question);
+    assert.equal(open[0].label, "Booking");
+    assert.deepEqual(open[0].sources, [a, b]);
+    for (const quote of [a, b]) assert.ok(open[0].question.includes(quote));
+    assert.equal(
+      open.filter((i) => /confirm|booking/i.test(i.question)).length,
+      1,
+    );
+    assert.deepEqual(
+      items.filter((i) => !i.question).map((i) => i.task),
+      ["booking web app"],
+    );
+    assert.ok(
+      items.every(
+        (i) => !i.question || (i.brief === pending && i.task === pending),
+      ),
+    );
+  }
+});
+test("unrelated or tentative confirmations do not force a conflict", () => {
+  for (const second of [
+    "Orders are confirmed instantly.",
+    "We might confirm instantly later.",
+  ]) {
+    const items = analyze("Call to confirm bookings. " + second);
+    assert.ok(
+      !items.some((i) => i.label === "Booking" && i.sources.length > 1),
+    );
+  }
+});
+test("competing timing preferences are one deadline question, never features", () => {
+  for (const [line, dates] of [
+    ["We need it before 5 April, ideally 20 April", ["5 April", "20 April"]],
+    ["We need this by March 10, preferably March 7", ["March 10", "March 7"]],
+  ]) {
+    const items = analyze(line);
+    const first = items.find((i) => i.question);
+    assert.deepEqual(first.sources, dates);
+    assert.match(first.question, /actual deadline/);
+    assert.ok(items.every((i) => i.brief === pending && i.task === pending));
+    assert.equal(items.filter((i) => i.sources.length).length, 1);
+  }
+});
+test("named pilot and public launch remain separate", () => {
+  const facts = analyze("Pilot June 10; public launch July 1.").filter(
+    (i) => !i.question,
+  );
+  assert.deepEqual(
+    facts.map((i) => i.task),
+    ["Pilot June 10", "public launch July 1"],
+  );
+});
+test("courtesies leave the actual request and its exact evidence intact", () => {
+  for (const message of [
+    "Hi! " + sample + " Thanks.",
+    "Hello team, " + sample + "\nKind regards",
+    "Hey\n" + sample + " Thank you!",
+  ])
+    assert.deepEqual(analyze(message), analyze(sample));
+  assert.deepEqual(analyze("Hi. Thanks."), analyze(""));
+});
+test("guard acceptance against uncertain, deferred and empty replies", () => {
+  const items = analyze(sample);
+  const index = items.findIndex((i) => i.label === "Booking");
+  for (const reply of [
+    "",
+    "Thanks.",
+    "Not sure yet, let me check with my partner",
+    "We’ll get back to you.",
+    "I need to ask the team.",
+    "TBD",
+    "We haven't decided.",
+  ]) {
+    assert.ok(replyIssue(reply));
+    assert.equal(accept(items, index, reply), items);
+  }
+  const answer = "We’ll check availability and confirm by phone.";
+  const updated = accept(items, index, answer);
+  assert.equal(updated[index].brief, answer);
+  assert.equal(updated[index].task, answer);
+  assert.equal(updated[index].question, "");
+  items.forEach((item, i) => {
+    if (i !== index) assert.equal(updated[i], item);
+  });
 });

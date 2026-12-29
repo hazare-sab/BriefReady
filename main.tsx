@@ -15,7 +15,14 @@ import {
   Reply,
   Plus,
 } from "lucide-react";
-import { sample, analyze, accept, pending, type Item } from "./analysis.ts";
+import {
+  sample,
+  analyze,
+  accept,
+  replyIssue,
+  pending,
+  type Item,
+} from "./analysis.ts";
 
 function CopyButton({ value }: { value: string }) {
   const [status, set] = useState("Copy");
@@ -225,6 +232,7 @@ function Workspace({
   const [active, select] = useState(-1);
   const [reply, write] = useState("");
   const [preview, view] = useState(false);
+  const issue = preview ? replyIssue(reply) : "";
   const [notice, notify] = useState("");
   const [checked, tick] = useState<number[]>([]);
   const update = (n: number, change: Partial<Item>) =>
@@ -441,7 +449,9 @@ function Workspace({
                               }}
                             />
                           </label>
-                          {preview ? (
+                          {issue ? (
+                            <p role="alert">{issue}</p>
+                          ) : preview ? (
                             <>
                               <b>Proposed change · {v.label}</b>
                               <p>Brief — {v.brief}</p>
@@ -477,7 +487,7 @@ function Workspace({
                             </button>
                           )}
                           <button onClick={() => start(-1)}>
-                            {preview ? "Reject" : "Cancel"}
+                            {preview && !issue ? "Reject" : "Cancel"}
                           </button>
                         </div>
                       )}

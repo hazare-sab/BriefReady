@@ -83,6 +83,62 @@ const phasePattern =
   /\b(?:pilot|alpha|beta|prototype|mockups?|demo|first draft|draft|review|testing|handoff|phase \w+|(?:public |final |soft |internal )?(?:launch|rollout|release|delivery)|go live|deadline|due|deliver|finish|ready)\b/i;
 const clean = (s: string) => s.trim().replace(/[.!?]$/, "");
 
+// Keep the original wording, including the subject of passive instructions.
+const phoneConfirmation =
+  /\b(?:(?:call|phone|ring)(?:s|ing)?\b[^,;.!?]{0,50}?\bconfirm(?:ation|ed)?|confirm(?:ation|ed|s)?\b[^,;.!?]{0,50}?\b(?:by|via|over|with) (?:a |the )?(?:phone|call|telephone)|(?:phone|telephone) confirmation)\b/i;
+const instantConfirmation =
+  /\b(?:(?:instant(?:ly)?|immediate(?:ly)?|automatic(?:ally)?|auto[- ]?)\s*confirm(?:ation|ed|s)?|confirm(?:ed|ation|s)?(?:\s+(?:all|each|every|the|a|new|bookings?|appointments?|reservations?)){0,4}\s+(?:instantly|immediately|automatically))\b/i;
+function instructions(line: string) {
+  return clean(line)
+    .split(/\s+(?:and|or|yet|while|whereas)\s+|,\s*/i)
+    .map((part) => part.trim());
+}
+function confirmationMethods(lines: string[]) {
+  const phone = new Set<string>(),
+    instant = new Set<string>();
+  for (const line of lines) {
+    for (const quote of instructions(line)) {
+      if (
+        /\b(?:orders?|payments?|emails?|addresses?)\b/i.test(quote) &&
+        !/\b(?:bookings?|reservations?|appointments?)\b/i.test(quote)
+      )
+        continue;
+      if (phoneConfirmation.test(quote)) phone.add(quote);
+      if (instantConfirmation.test(quote)) instant.add(quote);
+    }
+  }
+  return {
+    quotes: [...new Set([...phone, ...instant])],
+    conflict: phone.size > 0 && instant.size > 0,
+  };
+}
+
+// Strip only standalone courtesies or punctuation-delimited greetings.
+// The original message remains unchanged for source highlighting.
+const courtesy =
+  /^(?:(?:hi|hello|hey)(?: there| team| everyone)?|good (?:morning|afternoon|evening)|thanks(?: a lot| in advance)?|thank you|(?:best |kind )?regards|cheers|best wishes)(?=\s*[,!:.-]|$)\s*[,!:.-]?\s*/i;
+function stripCourtesy(s: string) {
+  return s
+    .trim()
+    .replace(courtesy, "")
+    .replace(/,\s*(?:thanks|thank you|cheers)[.!]?$/i, "")
+    .trim();
+}
+const timingCue = /\b(?:before|by|ideally|preferably|on or before)\b/i;
+function withoutTiming(s: string) {
+  const date = s.search(datePattern);
+  if (date < 0) return s;
+  const prefix = s.slice(0, date);
+  const start = prefix.search(timingCue);
+  if (start < 0) return s;
+  const rest = prefix.slice(0, start).replace(/[,\s]+$/, "");
+  return /^(?:(?:we|i) (?:need|want) (?:it|this|that|the project)|it(?:'s| is) (?:needed|required))?$/i.test(
+    rest,
+  )
+    ? ""
+    : rest;
+}
+
 // Split only when the next clause introduces a new decision, actor or phase.
 // Keep an optional list under its qualifier, and never split the comma in a date.
 function clauses(text: string) {
@@ -100,6 +156,7 @@ function clauses(text: string) {
         )
         .map((part) => part.trim());
     })
+    .map(stripCourtesy)
     .filter(Boolean);
 }
 const cautious =
@@ -118,7 +175,7 @@ function milestones(lines: string[], launch: string, add: Add) {
     const phase = line.match(phasePattern);
     const dates = line.match(datePattern);
     if (!dates || responsibility.test(line)) continue;
-    if (!phase && !/\bby\b/i.test(line)) continue;
+    if (!phase && !timingCue.test(line)) continue;
     const name = phase?.[0] ?? "";
     const delivery =
       /^(?:public |final )?(?:launch|rollout|release|delivery|go live|deadline|due|deliver|finish|ready)$/i.test(
@@ -153,7 +210,11 @@ function milestones(lines: string[], launch: string, add: Add) {
       add(
         key,
         [...values.keys()],
-        "Which date should we use for " + key.toLowerCase() + "?",
+        key === main
+          ? "Which date is the actual deadline — " +
+              [...values.keys()].join(" or ") +
+              "?"
+          : "Which date should we use for " + key.toLowerCase() + "?",
         "These dates differ for the same milestone. Choosing the earlier date could reduce the time for testing.",
       );
   }
@@ -226,8 +287,20 @@ export function analyze(text: string) {
   const site = /site|landing page/i.test(titles[0]?.split(/ for /i)[0] || "");
   const app = /\bapp(?:lication)?\b/i.test(titles[0]?.split(/ for /i)[0] || "");
   const dashboard = /dashboard/i.test(titles[0] || "");
+  const methods = confirmationMethods(definite);
   const features = new Set<string>();
-  for (const s of definite) {
+  // Keep unaffected spans verbatim rather than joining text around a disputed method.
+  const disputed = new Set(methods.conflict ? methods.quotes : []);
+  const featureLines = definite.flatMap((line) => {
+    if (!disputed.size) return [line];
+    const parts = instructions(line);
+    return parts.some((part) => disputed.has(part))
+      ? parts.filter((part) => !disputed.has(part))
+      : [line];
+  });
+  for (const rest of featureLines) {
+    const s = responsibility.test(rest) ? rest : withoutTiming(rest);
+    if (!s) continue;
     if (responsibility.test(s)) {
       add("Client materials", [clean(s)]);
       continue;
@@ -257,20 +330,16 @@ export function analyze(text: string) {
   const definiteMatches = (regex: RegExp) => [
     ...new Set(definite.flatMap((s) => s.match(regex) ?? [])),
   ];
-  const methods = definiteMatches(
-    /call to confirm|confirm instantly|instant confirmation|automatically confirm/gi,
-  );
   const booking = definiteMatches(
     /(?:online |appointment )?bookings?|reservations?/gi,
   );
-  if (
-    methods.some((m) => /^call/i.test(m)) &&
-    methods.some((m) => !/^call/i.test(m))
-  )
+  if (methods.conflict)
     add(
       "Booking",
-      methods,
-      "Should bookings be confirmed by phone or instantly?",
+      methods.quotes,
+      "Which booking confirmation rule applies — " +
+        methods.quotes.map((q) => "“" + q + "”").join(" or ") +
+        "?",
       "Instant confirmation requires availability checks. Phone confirmation leaves that decision to staff.",
     );
   else if (
@@ -280,7 +349,7 @@ export function analyze(text: string) {
       ),
     )
   ) {
-    if (!methods.length)
+    if (!methods.quotes.length)
       add(
         "Booking process",
         [],
@@ -448,6 +517,7 @@ export function analyze(text: string) {
   // Ask about functionality before sign-off, keeping insertion order within a priority.
   function priority(item: Item) {
     if (!item.question) return 0;
+    if (item.sources.length > 1) return 1;
     if (
       item.label === "Project" ||
       [
@@ -459,19 +529,32 @@ export function analyze(text: string) {
         "Order process",
         "Fulfilment",
         "Payment",
-      ].includes(item.label) ||
-      item.sources.length > 1
+      ].includes(item.label)
     )
-      return 1;
-    if (item.label === "Requirement") return 2;
+      return 2;
+    if (item.label === "Requirement") return 3;
     if (["Detail", "Scope check", "Possible later phase"].includes(item.label))
-      return 4;
-    return 3;
+      return 5;
+    return 4;
   }
   return items.sort((a, b) => priority(a) - priority(b));
 }
+// Use the same guard at preview and commit so a deferred decision cannot close a question.
+export function replyIssue(reply: string) {
+  const text = stripCourtesy(reply)
+    .replace(/[.!?]+$/, "")
+    .trim();
+  if (!text) return "Enter a client decision. This question is still open.";
+  const uncertain =
+    /\b(?:not (?:quite |really )?(?:sure|certain|decided|confirmed|ready)|unsure|undecided|unknown|tbd|tbc|to be (?:decided|confirmed|determined)|(?:do not|don['’]t) know|haven['’]t decided|no idea|no decision|can['’]t (?:say|confirm)|still deciding)\b/i;
+  const deferred =
+    /\b(?:let me|let us|(?:i|we)(?:['’]ll| will| need to| have to| must)|need to) (?:first )?(?:check(?! availability| the calendar| each booking)|ask|discuss|consult|find out|think|decide|get back|circle back|follow up)\b|^(?:maybe|perhaps|possibly|later|pending|not yet|will confirm|will check|we['’]ll see)\b/i;
+  if (uncertain.test(text) || deferred.test(text))
+    return "The client hasn’t given a definite answer yet. This question stays open. Enter a confirmed decision to preview changes.";
+  return "";
+}
 export function accept(items: Item[], index: number, reply: string) {
-  if (!reply.trim()) return items;
+  if (!items[index]?.question || replyIssue(reply)) return items;
   return items.map((item, i) =>
     i === index
       ? { ...item, reply, brief: reply, task: reply, question: "" }
