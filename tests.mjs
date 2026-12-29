@@ -239,3 +239,82 @@ test("bike repair keeps its original evidence and four questions", () => {
     [["online booking"], ["ASAP"], [], []],
   );
 });
+
+const clinic =
+  "Build a booking web app for three clinics. Patients must book and cancel appointments and get SMS reminders 24 hours before; staff need a dashboard to block holidays. We may add online payments later. Pilot at North Clinic by June 10; public launch July 1. Our team provides the logo and FAQ. Make it simple.";
+test("preserve scoped project, actor, timing, materials and separate milestones", () => {
+  const result = analyze(clinic);
+  const confirmed = result.filter((i) => !i.question);
+  const expected = [
+    "booking web app for three clinics",
+    "Patients must book and cancel appointments",
+    "get SMS reminders 24 hours before",
+    "staff need a dashboard to block holidays",
+    "Pilot at North Clinic by June 10",
+    "public launch July 1",
+    "Our team provides the logo and FAQ",
+  ];
+  assert.deepEqual(confirmed.map((i) => i.brief).sort(), expected.sort());
+  for (const fact of confirmed) {
+    assert.deepEqual(fact.sources, [fact.brief]);
+    assert.equal(fact.task, fact.brief);
+    assert.ok(clinic.includes(fact.brief));
+  }
+  const open = result.filter((i) => i.question);
+  assert.deepEqual(
+    open.map((i) => i.label),
+    [
+      "Booking process",
+      "Cancellation rules",
+      "Reminder delivery",
+      "Availability rules",
+      "Requirement",
+      "Screens",
+      "Approval",
+      "Possible later phase",
+    ],
+  );
+  assert.deepEqual(
+    open.flatMap((i) => i.sources),
+    ["simple", "We may add online payments later"],
+  );
+  for (const item of open) {
+    assert.equal(item.brief, pending);
+    assert.equal(item.task, pending);
+    assert.ok(item.why);
+  }
+});
+test("dashboard commitments, client asset date and conditional work", () => {
+  const result = analyze(
+    "Create a sales dashboard for five stores. Analysts must filter revenue and export CSV files. Our team supplies the data by May 1. Beta May 10 and launch June 1. If approved, add forecasts.",
+  );
+  assert.deepEqual(
+    result.filter((i) => !i.question).map((i) => i.task),
+    [
+      "sales dashboard for five stores",
+      "Analysts must filter revenue",
+      "export CSV files",
+      "Our team supplies the data by May 1",
+      "Beta May 10",
+      "June 1",
+    ],
+  );
+  assert.ok(
+    result.some(
+      (i) => i.question && i.sources.includes("If approved, add forecasts"),
+    ),
+  );
+});
+test("location-specific milestones stay distinct and conflicting launches stay open", () => {
+  const result = analyze(
+    "Build a portal. Pilot at East by March 2 and pilot at West by March 4. Launch April 5. Launch April 8.",
+  );
+  assert.deepEqual(
+    result.filter((i) => i.label === "Pilot").map((i) => i.brief),
+    ["Pilot at East by March 2", "pilot at West by March 4"],
+  );
+  assert.deepEqual(
+    result.find((i) => i.label === "Deadline" && i.question).sources,
+    ["April 5", "April 8"],
+  );
+});
