@@ -172,7 +172,15 @@ function App() {
                     return;
                   }
                   try {
-                    setDraft(analyze(text));
+                    const result = analyze(text);
+                    if (!result.length) {
+                      report(
+                        "Add the project details after the greeting, or choose Use sample.",
+                      );
+                      input.current?.focus();
+                      return;
+                    }
+                    setDraft(result);
                     window.scrollTo(0, 0);
                   } catch {
                     report(
