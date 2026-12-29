@@ -123,6 +123,26 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await click("Copy");
   assert.match(copied, /screens/);
   assert.doesNotMatch(copied, /site|booking|pages/i);
+  await click("Edit request");
+  await type(0, bakery);
+  await click("Create draft");
+  assert.equal(document.querySelector("blockquote").textContent, bakery);
+  await click("“place cake orders”");
+  assert.equal(document.querySelector("mark").textContent, "place cake orders");
+  await click("Questions");
+  await click("Add reply");
+  await type(1, "Use a request form.");
+  await click("Preview changes");
+  await click("Accept");
+  for (const tab of ["Brief", "Checklist"]) {
+    await click(tab);
+    await click("Copy");
+    assert.match(copied, /Feature: see the menu/);
+    assert.match(copied, /Feature: place cake orders/);
+    assert.match(copied, /Order process: Use a request form\./);
+    assert.match(copied, /Payment: To be confirmed\./);
+    assert.match(copied, /Fulfilment: To be confirmed\./);
+  }
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 1850));
   });
@@ -132,4 +152,90 @@ test("separate supply and pilot dates from launch", () => {
     "Create a website. Pilot June 1. Launch May 4. We’ll send photos by June 7.",
   );
   assert.equal(items.find((i) => i.label === "Launch date").brief, "May 4");
+});
+
+const bakery =
+  "Build a bakery website where customers can see the menu and place cake orders. It should look modern. Launch July 20.";
+test("bakery review separates quoted features, style and missing decisions", () => {
+  const result = analyze(bakery);
+  const facts = result.filter((i) => !i.question);
+  assert.deepEqual(
+    facts.map((i) => i.brief).sort(),
+    ["bakery website", "see the menu", "place cake orders", "July 20"].sort(),
+  );
+  for (const i of facts) {
+    assert.deepEqual(i.sources, [i.brief]);
+    assert.ok(bakery.includes(i.brief));
+    assert.equal(i.task, i.brief);
+  }
+  const open = result.filter((i) => i.question);
+  assert.deepEqual(
+    open.flatMap((i) => i.sources),
+    ["modern"],
+  );
+  assert.deepEqual(
+    open.filter((i) => !i.sources.length).map((i) => i.label),
+    ["Order process", "Fulfilment", "Payment", "Pages", "Approval"],
+  );
+  for (const item of open) {
+    assert.equal(item.brief, pending);
+    assert.equal(item.task, pending);
+    assert.ok(item.why);
+  }
+});
+test("specific order decisions suppress only matching questions", () => {
+  const base = "Build a website where people can place orders. ";
+  const missing = (details) =>
+    analyze(base + details)
+      .filter((i) => i.question)
+      .map((i) => i.label);
+  assert.ok(!missing("Pickup only.").includes("Fulfilment"));
+  assert.ok(missing("Pickup only.").includes("Payment"));
+  assert.ok(!missing("Customers pay online.").includes("Payment"));
+  assert.ok(missing("Customers pay online.").includes("Order process"));
+  const details = "Use checkout with payment on pickup.";
+  assert.deepEqual(missing(details), ["Launch date", "Pages", "Approval"]);
+  assert.ok(
+    analyze(base + details).some(
+      (i) => i.task === "Use checkout with payment on pickup",
+    ),
+  );
+});
+test("keep coordinated dashboard actions apart from a tentative clause", () => {
+  const text =
+    "Create a dashboard where managers can filter sales, export CSV and share reports, but we may add payments later.";
+  const items = analyze(text);
+  assert.deepEqual(
+    items.filter((i) => !i.question).map((i) => i.task),
+    ["dashboard", "filter sales", "export CSV", "share reports"],
+  );
+  assert.equal(
+    items.filter(
+      (i) => i.question && i.sources.includes("we may add payments later"),
+    ).length,
+    1,
+  );
+});
+test("mobile capability lists and future work", () => {
+  const items = analyze(
+    "Build a mobile app that lets users log meals and track activity. We may add payments and notifications later.",
+  );
+  assert.deepEqual(
+    items.filter((i) => !i.question).map((i) => i.task),
+    ["mobile app", "log meals", "track activity"],
+  );
+  assert.ok(
+    !items.some((i) => !i.question && /payment|notification/.test(i.brief)),
+  );
+});
+test("bike repair keeps its original evidence and four questions", () => {
+  const items = analyze(sample);
+  assert.deepEqual(
+    items.filter((i) => !i.question).map((i) => i.brief),
+    ["bike repair shop website", "We’ll send the photos"],
+  );
+  assert.deepEqual(
+    items.filter((i) => i.question).map((i) => i.sources),
+    [["online booking"], ["ASAP"], [], []],
+  );
 });
