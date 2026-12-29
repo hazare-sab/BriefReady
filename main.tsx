@@ -1,0 +1,545 @@
+import React, { useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowRight,
+  ArrowLeft,
+  Copy,
+  Check,
+  MessageSquareText,
+  FileCheck2,
+  ListChecks,
+  ScanText,
+  FlaskConical,
+  CircleHelp,
+  LockKeyhole,
+  Reply,
+  Plus,
+} from "lucide-react";
+import { sample, analyze, accept, pending, type Item } from "./analysis.ts";
+
+function CopyButton({ value }: { value: string }) {
+  const [status, set] = useState("Copy");
+  return (
+    <button
+      className="soft"
+      disabled={!value}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          set("Copied");
+          setTimeout(() => set("Copy"), 1800);
+        } catch {
+          window.prompt("Select the text and copy it manually", value);
+        }
+      }}
+    >
+      {status === "Copy" ? <Copy /> : <Check />}
+      {status}
+    </button>
+  );
+}
+
+function App() {
+  const [text, setText] = useState(sample);
+  const [draft, setDraft] = useState<Item[] | null>(null);
+  const [error, report] = useState("");
+  const help = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  return (
+    <>
+      <header>
+        <nav>
+          <strong>
+            <span className="logo">
+              <FileCheck2 />
+            </span>
+            BriefReady
+          </strong>
+          <small>
+            <i /> Local demo
+          </small>
+          <button onClick={() => help.current?.showModal()}>
+            <CircleHelp />
+            How it works
+          </button>
+        </nav>
+      </header>
+      <dialog ref={help}>
+        <h2>How it works</h2>
+        <p>
+          Paste a request. Local English rules look for common project types,
+          dates and ambiguous wording. They can miss details or misread context.
+          No AI or external service is used.
+        </p>
+        <p>
+          Check the quotes against the original, then edit your questions, brief
+          and checklist. Add a reply to one question and approve only a clear
+          answer to that question.
+        </p>
+        <p>Copy your work before refreshing. Nothing is saved or sent.</p>
+        <button className="primary" onClick={() => help.current?.close()}>
+          Got it
+        </button>
+      </dialog>
+      {draft ? (
+        <Workspace
+          original={text}
+          initial={draft}
+          back={() => {
+            if (
+              confirm("Return to the request and discard this draft and edits?")
+            )
+              setDraft(null);
+          }}
+        />
+      ) : (
+        <main className="start">
+          <section className="intro">
+            <img src="/plane.svg" alt="" />
+            <div className="eyebrow">Project brief builder</div>
+            <h1>
+              From request to <em>brief.</em>
+            </h1>
+            <p>
+              Turn a client message into a clear scope, follow-up questions,
+              <br className="wide" /> and an editable project brief.
+            </p>
+          </section>
+          <section className="card entry">
+            <div className="row">
+              <h2>
+                <MessageSquareText />
+                <label htmlFor="request">Client request</label>
+              </h2>
+              <button
+                className="soft"
+                onClick={() => {
+                  setText(sample);
+                  report("");
+                  input.current?.focus();
+                }}
+              >
+                <FlaskConical />
+                Use sample
+              </button>
+            </div>
+            <div className="box">
+              <textarea
+                id="request"
+                ref={input}
+                value={text}
+                maxLength={6000}
+                placeholder="Paste your client’s message here…"
+                onChange={(e) => {
+                  setText(e.target.value);
+                  report("");
+                }}
+              />
+              <div className="row">
+                <button
+                  disabled={!text}
+                  onClick={() => {
+                    setText("");
+                    input.current?.focus();
+                  }}
+                >
+                  Clear
+                </button>
+                <span>{text.length} / 6,000</span>
+              </div>
+            </div>
+            {error && <p role="alert">{error}</p>}
+            <div className="row actions">
+              <span>
+                <LockKeyhole />
+                Stays in this browser
+              </span>
+              <button
+                className="primary"
+                onClick={() => {
+                  if (!text.trim()) {
+                    report(
+                      "Paste a client request or choose Use sample to get started.",
+                    );
+                    input.current?.focus();
+                    return;
+                  }
+                  try {
+                    setDraft(analyze(text));
+                    window.scrollTo(0, 0);
+                  } catch {
+                    report(
+                      "Unable to read this message. Try a shorter excerpt.",
+                    );
+                  }
+                }}
+              >
+                Create draft <ArrowRight />
+              </button>
+            </div>
+          </section>
+          <section className="steps">
+            <div>
+              <ScanText />
+              <div>
+                <b>Check the facts</b>
+                <p>Trace details to exact quotes.</p>
+              </div>
+            </div>
+            <div>
+              <CircleHelp />
+              <div>
+                <b>Clarify gaps</b>
+                <p>Prioritize client questions.</p>
+              </div>
+            </div>
+            <div>
+              <ListChecks />
+              <div>
+                <b>Get your brief</b>
+                <p>Edit and copy your scope.</p>
+              </div>
+            </div>
+          </section>
+          <footer>
+            Rule-based demo · No AI extraction · Review all results
+          </footer>
+        </main>
+      )}
+    </>
+  );
+}
+const tabs = ["Review", "Questions", "Brief", "Checklist"];
+function Workspace({
+  original,
+  initial,
+  back,
+}: {
+  original: string;
+  initial: Item[];
+  back: () => void;
+}) {
+  const [items, set] = useState(initial);
+  const [tab, show] = useState(0);
+  const [quote, highlight] = useState("");
+  const [active, select] = useState(-1);
+  const [reply, write] = useState("");
+  const [preview, view] = useState(false);
+  const [notice, notify] = useState("");
+  const [checked, tick] = useState<number[]>([]);
+  const update = (n: number, change: Partial<Item>) =>
+    set(items.map((v, i) => (i === n ? { ...v, ...change } : v)));
+  const remaining = items.filter((i) => i.question);
+  const open = remaining.slice(0, 5);
+  const field = tab === 2 ? "brief" : "task";
+  const value =
+    tab === 1
+      ? open
+          .filter((v) => v.question.trim())
+          .map((v, i) => `${i + 1}. ${v.question}`)
+          .join("\n")
+      : items
+          .map(
+            (v, i) =>
+              `${tab === 3 ? (checked.includes(i) ? "[x] " : "[ ] ") : ""}${v.label}: ${v[field] || pending}`,
+          )
+          .join("\n");
+  function start(i: number) {
+    notify("");
+    select(i);
+    write("");
+    view(false);
+  }
+  return (
+    <main className="workspace">
+      <button onClick={back}>
+        <ArrowLeft />
+        Edit request
+      </button>
+      <h1>
+        Project <em>draft.</em>
+      </h1>
+      <div className="grid">
+        <aside className="card">
+          <h2>
+            <MessageSquareText />
+            Original request
+          </h2>
+          <blockquote>
+            {quote
+              ? original.split(quote).map((s, i) => (
+                  <span key={i}>
+                    {i > 0 && <mark>{quote}</mark>}
+                    {s}
+                  </span>
+                ))
+              : original}
+          </blockquote>
+          <p>
+            Rule-based demo. Check each quote for context. Select text above to
+            add a missed fact.
+          </p>
+          <button
+            className="soft"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const s = window.getSelection()?.toString();
+              const source =
+                s && original.includes(s)
+                  ? s
+                  : prompt("Enter an exact phrase from the request");
+              if (!source) return;
+              if (!source.trim() || !original.includes(source))
+                return alert("Use the exact wording from the request.");
+              set([
+                ...items,
+                {
+                  label: "Detail",
+                  sources: [source],
+                  brief: source,
+                  task: source,
+                  question: "",
+                  why: "",
+                },
+              ]);
+              show(0);
+              highlight(source);
+            }}
+          >
+            <Plus />
+            Add confirmed quote
+          </button>
+        </aside>
+        <section className="card panel">
+          <div className="tabs">
+            {tabs.map((t, i) => (
+              <button key={t} aria-pressed={tab === i} onClick={() => show(i)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          {tab === 0 ? (
+            <>
+              {!items.some((i) => !i.question) && (
+                <p>
+                  No clear commitments found. Ask for more detail before
+                  quoting.
+                </p>
+              )}
+              {["Confirmed", "Unclear", "Missing"].map((name, g) => {
+                const group = items.filter(
+                  (v) => (!v.question ? 0 : v.sources.length ? 1 : 2) === g,
+                );
+                return group.length ? (
+                  <section key={name}>
+                    <h3 className={"group g" + g}>
+                      {name} · {group.length}
+                    </h3>
+                    {group.map((v) => (
+                      <div className="detail" key={items.indexOf(v)}>
+                        <b>{v.label}</b>{" "}
+                        {v.reply ? (
+                          <div>Client reply · {v.reply}</div>
+                        ) : (
+                          v.sources.map((s) => (
+                            <button
+                              key={s}
+                              className="quote"
+                              onClick={() => highlight(s)}
+                            >
+                              “{s}”
+                            </button>
+                          ))
+                        )}
+                        {v.question ? (
+                          <p>
+                            {v.why} {v.question}
+                          </p>
+                        ) : (
+                          <button
+                            className="link"
+                            onClick={() => {
+                              update(items.indexOf(v), {
+                                question:
+                                  "Can you confirm this detail — " +
+                                  (v.reply || v.sources[0]) +
+                                  "?",
+                                brief: pending,
+                                task: pending,
+                                reply: undefined,
+                                why: "Flagged for review.",
+                              });
+                            }}
+                          >
+                            Mark unclear
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                ) : null;
+              })}
+              <button className="primary" onClick={() => show(1)}>
+                Review questions <ArrowRight />
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="row">
+                <h2>
+                  {tab === 1
+                    ? "Client questions"
+                    : tab === 2
+                      ? "Project brief"
+                      : "Deliverables checklist"}
+                </h2>
+                <CopyButton key={value} value={value} />
+              </div>
+              <p>
+                {tab === 1
+                  ? "Up to five questions at a time, highest impact first. Edit before sending."
+                  : "Edit any line before copying. Open decisions stay marked until confirmed."}
+              </p>
+              {tab === 1 && remaining.length > 5 && (
+                <p>
+                  {remaining.length - 5} more will appear as you resolve these.
+                </p>
+              )}
+              {tab === 1 && notice && <p role="status">{notice}</p>}
+              {tab === 1 && !open.length && <p>All questions answered.</p>}
+              {items.map((v, i) =>
+                tab === 1 ? (
+                  open.includes(v) && (
+                    <div className="detail" key={i}>
+                      <b>
+                        {open.indexOf(v) + 1}. {v.label}
+                      </b>
+                      <Edit
+                        label={v.label + " question"}
+                        value={v.question === " " ? "" : v.question}
+                        change={(question) =>
+                          update(i, { question: question || " " })
+                        }
+                      />
+                      <p>{v.why}</p>
+                      {active !== i ? (
+                        <button className="soft" onClick={() => start(i)}>
+                          <Reply />
+                          Add reply
+                        </button>
+                      ) : (
+                        <div className="answer">
+                          <label>
+                            Client reply
+                            <textarea
+                              autoFocus
+                              placeholder="Paste the answer to this question only…"
+                              value={reply}
+                              onChange={(e) => {
+                                write(e.target.value);
+                                view(false);
+                              }}
+                            />
+                          </label>
+                          {preview ? (
+                            <>
+                              <b>Proposed change · {v.label}</b>
+                              <p>Brief — {v.brief}</p>
+                              <p>Checklist — {v.task}</p>
+                              <p>
+                                Replace both with <strong>{reply}</strong>
+                              </p>
+                              <p>
+                                Accept only if this fully answers the question.
+                                This removes it from the list.
+                              </p>
+                              <button
+                                className="primary"
+                                onClick={() => {
+                                  set(accept(items, i, reply));
+                                  start(-1);
+                                  notify(
+                                    v.label +
+                                      " updated in the brief and checklist.",
+                                  );
+                                }}
+                              >
+                                Accept
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              className="primary"
+                              disabled={!reply.trim()}
+                              onClick={() => view(true)}
+                            >
+                              Preview changes
+                            </button>
+                          )}
+                          <button onClick={() => start(-1)}>
+                            {preview ? "Reject" : "Cancel"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                ) : (
+                  <div key={i} className="line">
+                    {tab === 3 && (
+                      <input
+                        type="checkbox"
+                        aria-label={"Complete " + v.label}
+                        disabled={!!v.question}
+                        checked={!v.question && checked.includes(i)}
+                        onChange={(e) =>
+                          tick(
+                            e.target.checked
+                              ? [...checked, i]
+                              : checked.filter((x) => x !== i),
+                          )
+                        }
+                      />
+                    )}
+                    <div>
+                      <b>{v.label}</b>
+                      {v.question && <small> · Open</small>}
+                      <Edit
+                        label={v.label}
+                        value={v[field]}
+                        change={(s) => update(i, { [field]: s })}
+                      />
+                    </div>
+                  </div>
+                ),
+              )}
+              {tab < 3 && (
+                <button className="primary" onClick={() => show(tab + 1)}>
+                  View {tabs[tab + 1].toLowerCase()} <ArrowRight />
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+function Edit({
+  value,
+  label,
+  change,
+}: {
+  value: string;
+  label: string;
+  change: (s: string) => void;
+}) {
+  return (
+    <textarea
+      aria-label={label}
+      rows={1}
+      value={value}
+      onChange={(e) => change(e.target.value)}
+    />
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
