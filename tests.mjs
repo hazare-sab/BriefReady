@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyze, sample, pending } from "./analysis.ts";
+import { analyze, sample, pending, accept, replyIssue } from "./analysis.ts";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
@@ -80,6 +80,13 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await click("Clear");
   await click("Create draft");
   assert.ok(document.querySelector("[role=alert]"));
+  await type(0, "Hi, thanks");
+  await click("Create draft");
+  assert.match(
+    document.querySelector("[role=alert]").textContent,
+    /project details/,
+  );
+  assert.equal(all("textarea")[0].value, "Hi, thanks");
   await click("Use sample");
   await click("Create draft");
   assert.equal(document.querySelector("blockquote").textContent, sample);
@@ -95,6 +102,22 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await click("Copy");
   assert.match(copied, /Who signs off/);
   const questions = copied;
+  await click("Add reply");
+  await type(1, "Not sure yet, let me check with my partner");
+  await click("Preview changes");
+  assert.match(
+    document.querySelector('[role="alert"]').textContent,
+    /stays open/,
+  );
+  assert.equal(
+    all("button").find((b) => b.textContent.trim() === "Accept")?.disabled,
+    true,
+  );
+  await click("Copy");
+  assert.equal(copied, questions);
+  await type(1, "Use a callback form.");
+  await click("Preview changes");
+  await click("Reject");
   for (const action of ["Reject", "Accept"]) {
     await click("Add reply");
     await type(1, "Call to confirm each booking.");
@@ -143,6 +166,40 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
     assert.match(copied, /Payment: To be confirmed\./);
     assert.match(copied, /Fulfilment: To be confirmed\./);
   }
+  await click("Edit request");
+  await type(0, procession);
+  await click("Create draft");
+  assert.equal(document.querySelector("blockquote").textContent, procession);
+  assert.match(document.body.textContent, /Needs review/);
+  await click("Add quote");
+  await type(0, "Route");
+  await type(1, "invented");
+  await type(2, "Which direction?");
+  await click("Save item");
+  assert.match(
+    document.querySelector('[role="alert"]').textContent,
+    /exact quote/,
+  );
+  await type(1, "river path");
+  await act(async () => {
+    const select = document.querySelector("select");
+    select.value = "Confirmed";
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await click("Save item");
+  await click("Brief");
+  await click("Copy");
+  assert.match(copied, /Route: river path/);
+  await click("Add question");
+  await type(0, "Access");
+  await type(1, "Who opens the gate?");
+  await click("Save item");
+  await click("Questions");
+  await click("Copy");
+  assert.match(copied, /Who opens the gate/);
+  await type(-1, "Who has keys?");
+  await click("Copy");
+  assert.match(copied, /Who has keys/);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 1850));
   });
@@ -317,4 +374,333 @@ test("location-specific milestones stay distinct and conflicting launches stay o
     result.find((i) => i.label === "Deadline" && i.question).sources,
     ["April 5", "April 8"],
   );
+});
+
+test("conflicting confirmation methods stay out of all confirmed fields", () => {
+  for (const [a, b] of [
+    ["call to confirm every booking", "bookings must be confirmed instantly"],
+    [
+      "Staff must confirm reservations by phone",
+      "Automatically confirm every reservation",
+    ],
+    [
+      "We will call customers to confirm",
+      "Appointments are immediately confirmed",
+    ],
+    ["Phone confirmation", "Instant confirmation"],
+  ]) {
+    const items = analyze("Build a booking web app. " + a + ". " + b + ".");
+    const open = items.filter((i) => i.question);
+    assert.equal(open[0].label, "Booking");
+    assert.deepEqual(open[0].sources, [a, b]);
+    for (const quote of [a, b]) assert.ok(open[0].question.includes(quote));
+    assert.equal(
+      open.filter((i) => /confirm|booking/i.test(i.question)).length,
+      1,
+    );
+    assert.deepEqual(
+      items.filter((i) => !i.question).map((i) => i.task),
+      ["booking web app"],
+    );
+    assert.ok(
+      items.every(
+        (i) => !i.question || (i.brief === pending && i.task === pending),
+      ),
+    );
+  }
+});
+test("unrelated or tentative confirmations do not force a conflict", () => {
+  for (const second of [
+    "Orders are confirmed instantly.",
+    "We might confirm instantly later.",
+  ]) {
+    const items = analyze("Call to confirm bookings. " + second);
+    assert.ok(
+      !items.some((i) => i.label === "Booking" && i.sources.length > 1),
+    );
+  }
+});
+test("competing timing preferences are one deadline question, never features", () => {
+  for (const [line, dates] of [
+    ["We need it before 5 April, ideally 20 April", ["5 April", "20 April"]],
+    ["We need this by March 10, preferably March 7", ["March 10", "March 7"]],
+  ]) {
+    const items = analyze(line);
+    const first = items.find((i) => i.question);
+    assert.deepEqual(first.sources, dates);
+    assert.match(first.question, /actual deadline/);
+    assert.ok(items.every((i) => i.brief === pending && i.task === pending));
+    assert.equal(items.filter((i) => i.sources.length).length, 1);
+  }
+});
+test("named pilot and public launch remain separate", () => {
+  const facts = analyze("Pilot June 10; public launch July 1.").filter(
+    (i) => !i.question,
+  );
+  assert.deepEqual(
+    facts.map((i) => i.task),
+    ["Pilot June 10", "public launch July 1"],
+  );
+});
+test("courtesies leave the actual request and its exact evidence intact", () => {
+  for (const message of [
+    "Hi! " + sample + " Thanks.",
+    "Hello team, " + sample + "\nKind regards",
+    "Hey\n" + sample + " Thank you!",
+  ])
+    assert.deepEqual(analyze(message), analyze(sample));
+  assert.deepEqual(analyze("Hi. Thanks."), analyze(""));
+});
+test("guard acceptance against uncertain, deferred and empty replies", () => {
+  const items = analyze(sample);
+  const index = items.findIndex((i) => i.label === "Booking");
+  for (const reply of [
+    "",
+    "Thanks.",
+    "Not sure yet, let me check with my partner",
+    "We’ll get back to you.",
+    "I need to ask the team.",
+    "TBD",
+    "We haven't decided.",
+  ]) {
+    assert.ok(replyIssue(reply));
+    assert.equal(accept(items, index, reply), items);
+  }
+  const answer = "We’ll check availability and confirm by phone.";
+  const updated = accept(items, index, answer);
+  assert.equal(updated[index].brief, answer);
+  assert.equal(updated[index].task, answer);
+  assert.equal(updated[index].question, "");
+  items.forEach((item, i) => {
+    if (i !== index) assert.equal(updated[i], item);
+  });
+});
+const procession =
+  "Plan a lantern procession for 80 people. Our group will provide the lanterns. Budget: $800. Rehearsal by June 2. Use the river path. No fireworks. If it rains, relocate indoors. Sable plinth protocol.";
+test("unfamiliar work, constraints, named event and unsupported jargon", () => {
+  const items = analyze(procession);
+  const facts = items.filter((i) => !i.question);
+  assert.deepEqual(
+    facts.map((i) => i.task).sort(),
+    [
+      "Plan a lantern procession for 80 people",
+      "Our group will provide the lanterns",
+      "Budget: $800",
+      "Rehearsal by June 2",
+      "Use the river path",
+    ].sort(),
+  );
+  assert.ok(items.find((i) => i.label === "Deadline").question);
+  assert.ok(
+    items.find((i) => i.sources.includes("Sable plinth protocol")).review,
+  );
+  for (const q of ["No fireworks", "If it rains, relocate indoors"])
+    assert.ok(items.find((i) => i.sources.includes(q)).question);
+  for (const item of items) {
+    for (const q of item.sources) assert.ok(procession.includes(q));
+    if (item.question) assert.equal(item.task, pending);
+  }
+});
+test("unknown fragments survive recognized wording and courtesies", () => {
+  assert.deepEqual(analyze("Hi, thanks,"), analyze(""));
+  assert.deepEqual(
+    analyze("Hi, thanks, " + sample + " Thanks,"),
+    analyze(sample),
+  );
+  const items = analyze(
+    "Build a website, chromatic quills. Our logo is old. Could we add a badge? We might add maps later.",
+  );
+  assert.deepEqual(
+    items.filter((i) => !i.question).map((i) => i.task),
+    ["website"],
+  );
+  assert.ok(
+    items.some((i) => i.review && i.sources[0].includes("chromatic quills")),
+  );
+  assert.ok(
+    items.some((i) => i.review && i.sources.includes("Our logo is old")),
+  );
+});
+test("one-sentence conflicts withhold both values and prioritize one question", () => {
+  for (const [a, b, join] of [
+    [
+      "Call to confirm every booking",
+      "bookings must be confirmed instantly",
+      " and ",
+    ],
+    [
+      "Confirm each reservation by phone",
+      "reservations are automatically confirmed",
+      ", but ",
+    ],
+    ["Include printed maps", "Do not include printed maps", ". "],
+    ["Budget: $800", "Budget: $950", "; "],
+  ]) {
+    const items = analyze(a + join + b + ".");
+    assert.deepEqual(items[0].sources, [a, b]);
+    assert.ok(items[0].question);
+    assert.ok(items.every((i) => i.task === pending));
+    assert.equal(items.filter((i) => i.sources.length).length, 1);
+  }
+});
+test("opposite actions and incompatible field requirements cannot both be accepted", () => {
+  for (const text of [
+    "Print 50 tickets. Do not print 50 tickets.",
+    "The finish must be matte. The finish must be glossy.",
+  ]) {
+    const result = analyze(text);
+    assert.equal(result[0].label, "Conflict");
+    assert.equal(result[0].sources.length, 2);
+    assert.ok(result.every((item) => item.question));
+  }
+});
+test("options, conditional wording and preferences stay out of committed work", () => {
+  const result = analyze(
+    "We need a web app or a poster. Could we include a map? We need 100 banners, ideally by June 10.",
+  );
+  assert.deepEqual(
+    result.filter((i) => !i.question).map((i) => i.task),
+    ["We need 100 banners"],
+  );
+  assert.ok(
+    result.some((i) => i.sources.includes("ideally by June 10") && i.question),
+  );
+});
+
+test("workshop scope and a definite day-first May deadline remain separate", () => {
+  const project =
+    "Organize a 2-day community solar installation workshop for 18 volunteers";
+  for (const separator of ["… ", ", ", ". Everything must be ", " and "]) {
+    const text = project + separator + "ready by 15 May.";
+    const items = analyze(text);
+    const facts = items.filter((i) => !i.question);
+    assert.deepEqual(
+      facts.map((i) => i.brief),
+      [project, "ready by 15 May"],
+    );
+    assert.equal(facts[1].label, "Deadline");
+    assert.ok(!items.some((i) => /Pages|Screens|Feature/.test(i.label)));
+    for (const item of items)
+      for (const quote of item.sources) assert.ok(text.includes(quote));
+  }
+});
+test("explicit non-digital work is preserved without guessing a product category", () => {
+  for (const work of [
+    "Host a reading festival",
+    "Plan a fundraiser campaign",
+    "Provide a weekly cleaning service",
+    "Translate a safety manual",
+    "Fabricate two display stands",
+  ]) {
+    const items = analyze(work + " ready by May 25.");
+    assert.equal(items.find((i) => i.label === "Project").brief, work);
+    assert.equal(
+      items.find((i) => i.label === "Deadline").brief,
+      "ready by May 25",
+    );
+    assert.ok(!items.some((i) => /website|screens|pages/i.test(i.question)));
+  }
+  const unknown = analyze("Azure folio alignment.");
+  assert.ok(
+    unknown.some(
+      (i) =>
+        i.label === "Project" &&
+        i.question &&
+        i.sources.includes("Azure folio alignment"),
+    ),
+  );
+  assert.ok(unknown.every((i) => i.question));
+});
+test("manual and automatic instructions conflict across active and passive phrasing", () => {
+  for (const [a, b] of [
+    ["Call to confirm every booking", "Bookings must be confirmed instantly"],
+    [
+      "Staff must manually confirm appointments",
+      "Appointments are auto-confirmed",
+    ],
+    ["Reservations need manual approval", "Automatically approve reservations"],
+    [
+      "Bookings are confirmed by staff",
+      "Instant booking confirmation is required",
+    ],
+  ]) {
+    for (const separator of [". ", "; ", " and "]) {
+      const items = analyze(a + separator + b + ".");
+      assert.deepEqual(items[0].sources, [a, b]);
+      assert.ok(items[0].question.includes(a) && items[0].question.includes(b));
+      assert.ok(
+        items.every(
+          (i) => i.question && i.brief === pending && i.task === pending,
+        ),
+      );
+    }
+  }
+  for (const text of [
+    "Staff must confirm bookings instantly.",
+    "We might approve bookings manually. Auto-confirm bookings.",
+    "Bookings require manual approval. Confirm email addresses instantly.",
+  ]) {
+    assert.ok(!analyze(text).some((i) => i.sources.length > 1));
+  }
+});
+test("only competing dates for one milestone require resolution", () => {
+  const items = analyze("We need a pilot June 10 and public launch July 1.");
+  assert.deepEqual(
+    items.filter((i) => !i.question).map((i) => i.brief),
+    ["pilot June 10", "public launch July 1"],
+  );
+  for (const text of [
+    "We need it before 5 April, ideally 20 April.",
+    "Ready by 5 May or 20 May.",
+    "We need it on 5 April or 20 April.",
+    "Pilot on April 5. Pilot on April 20.",
+  ]) {
+    const result = analyze(text);
+    assert.equal(result[0].sources.length, 2);
+    for (const q of result[0].sources)
+      assert.ok(text.includes(q) && result[0].question.includes(q));
+    assert.ok(result.every((i) => i.question && i.label !== "Feature"));
+  }
+});
+test("greetings, pleasantries and closings alone produce no questions", () => {
+  for (const text of [
+    "Hi, thanks",
+    "Hello! Hope you're doing well. Thanks for your time. Kind regards.",
+    "Good afternoon, many thanks!",
+    "Cheers.",
+  ]) {
+    assert.deepEqual(analyze(text), []);
+    assert.deepEqual(analyze(text + "\n" + sample), analyze(sample));
+  }
+});
+test("tentative dates, future work and deferrals cannot enter the confirmed brief", () => {
+  for (const text of [
+    "We may add online payments later.",
+    "If approved, deliver by 15 May.",
+    "We may be ready by May 15.",
+    "I’ll check with our partner.",
+    "We need something.",
+  ]) {
+    assert.ok(
+      analyze(text).every((i) => i.question && i.brief === pending),
+      text,
+    );
+  }
+  const original = analyze(sample);
+  const index = original.findIndex((i) => i.label === "Booking");
+  for (const answer of [
+    "Not sure yet, let me check with my partner",
+    "I’ll check",
+    "Maybe",
+    "Let me ask",
+    "I think maybe a form",
+    "Probably instant confirmation",
+    "What do you suggest?",
+  ]) {
+    assert.ok(replyIssue(answer), answer);
+    assert.equal(accept(original, index, answer), original);
+  }
+  const updated = accept(original, index, "Confirm each booking by phone.");
+  assert.equal(updated[index].question, "");
+  assert.ok(original.every((v, i) => index === i || v === updated[i]));
 });
