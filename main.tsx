@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
   ArrowLeft,
+  Mail,
+  X,
   Copy,
   Check,
   MessageSquareText,
@@ -11,7 +13,6 @@ import {
   ScanText,
   FlaskConical,
   CircleHelp,
-  LockKeyhole,
   Reply,
   Plus,
 } from "lucide-react";
@@ -24,7 +25,15 @@ import {
   type Item,
 } from "./analysis.ts";
 
-function CopyButton({ value }: { value: string }) {
+import { draftEmail, copyText, mailto, type EmailDraft } from "./email.ts";
+
+function CopyButton({
+  value,
+  label = "Copy",
+}: {
+  value: string;
+  label?: string;
+}) {
   const [status, set] = useState("Copy");
   return (
     <button
@@ -41,13 +50,111 @@ function CopyButton({ value }: { value: string }) {
       }}
     >
       {status === "Copy" ? <Copy /> : <Check />}
-      {status}
+      <span aria-live="polite">{status === "Copy" ? label : status}</span>
     </button>
   );
 }
 
+function ClientEmail({ items }: { items: Item[] }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [email, setEmail] = useState<EmailDraft | null>(null);
+  return (
+    <>
+      <button
+        className="soft"
+        onClick={() => {
+          setEmail(draftEmail(items));
+          dialog.current?.showModal();
+        }}
+      >
+        <Mail />
+        Draft client email
+      </button>
+      <dialog
+        className="email"
+        aria-labelledby="email-title"
+        ref={dialog}
+        onClose={() => setEmail(null)}
+      >
+        <div className="row">
+          <h2 id="email-title">
+            <Mail />
+            Client email
+          </h2>
+          <button
+            aria-label="Close email"
+            onClick={() => dialog.current?.close()}
+          >
+            <X />
+          </button>
+        </div>
+        {email ? (
+          <>
+            <p>
+              Includes open questions from the full list. Edits here only change
+              this email. Copy it or open it in your email app before closing.
+            </p>
+            <label>
+              Subject
+              <input
+                type="text"
+                value={email.subject}
+                onChange={(e) =>
+                  setEmail({ ...email, subject: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Message
+              <textarea
+                rows={12}
+                value={email.body}
+                onChange={(e) => setEmail({ ...email, body: e.target.value })}
+              />
+            </label>
+            <div className="row email-actions">
+              <CopyButton
+                key={copyText(email)}
+                value={copyText(email)}
+                label="Copy email"
+              />
+              <a className="primary" href={mailto(email)}>
+                Open in email app <ArrowRight />
+              </a>
+            </div>
+            <p>
+              BriefReady never sends email. Add the recipient and review the
+              draft in your email app.
+            </p>
+          </>
+        ) : (
+          <p role="status">
+            No open questions to send. Add a question if you need more
+            information from the client.
+          </p>
+        )}
+      </dialog>
+    </>
+  );
+}
+
+const samples = [
+  { label: "Bike repair website", request: sample },
+  {
+    label: "Mobile app",
+    request:
+      "Build a mobile app for runners. Users must log workouts and track progress. We may add social sharing later. Launch September 10.",
+  },
+  {
+    label: "Community workshop",
+    request:
+      "Organize a two-day photography workshop for 20 volunteers. We’ll supply the cameras. Budget: $900. Everything must be ready by 15 May.",
+  },
+];
+
 function App() {
-  const [text, setText] = useState(sample);
+  const [text, setText] = useState("");
+  const [showSamples, setShowSamples] = useState(false);
   const [draft, setDraft] = useState<Item[] | null>(null);
   const [error, report] = useState("");
   const help = useRef<HTMLDialogElement>(null);
@@ -62,9 +169,6 @@ function App() {
             </span>
             BriefReady
           </strong>
-          <small>
-            <i /> Local demo
-          </small>
           <button onClick={() => help.current?.showModal()}>
             <CircleHelp />
             How it works
@@ -120,15 +224,35 @@ function App() {
               </h2>
               <button
                 className="soft"
-                onClick={() => {
-                  setText(sample);
-                  report("");
-                  input.current?.focus();
-                }}
+                aria-expanded={showSamples}
+                aria-controls="samples"
+                onClick={() => setShowSamples(!showSamples)}
               >
                 <FlaskConical />
                 Use sample
               </button>
+            </div>
+            <div
+              id="samples"
+              hidden={!showSamples}
+              role="group"
+              aria-label="Choose a sample request"
+            >
+              {showSamples &&
+                samples.map(({ label, request }) => (
+                  <button
+                    key={label}
+                    className="soft"
+                    onClick={() => {
+                      setText(request);
+                      report("");
+                      setShowSamples(false);
+                      input.current?.focus();
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
             </div>
             <div className="box">
               <textarea
@@ -157,10 +281,6 @@ function App() {
             </div>
             {error && <p role="alert">{error}</p>}
             <div className="row actions">
-              <span>
-                <LockKeyhole />
-                Stays in this browser
-              </span>
               <button
                 className="primary"
                 onClick={() => {
@@ -180,6 +300,7 @@ function App() {
                       input.current?.focus();
                       return;
                     }
+                    setShowSamples(false);
                     setDraft(result);
                     window.scrollTo(0, 0);
                   } catch {
@@ -216,9 +337,6 @@ function App() {
               </div>
             </div>
           </section>
-          <footer>
-            Rule-based demo · No AI extraction · Review all results
-          </footer>
         </main>
       )}
     </>
@@ -450,6 +568,7 @@ function Workspace({
                   ? "Highest impact first. Edit before sending. Copy includes the questions shown."
                   : "Edit any line before copying. Open decisions stay marked until confirmed."}
               </p>
+              {tab === 1 && <ClientEmail items={items} />}
               {tab === 1 && remaining.length > 5 && (
                 <button className="link" onClick={() => expand(!expanded)}>
                   {expanded

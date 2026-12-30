@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyze, sample, pending, accept, replyIssue } from "./analysis.ts";
+import { draftEmail, copyText, mailto } from "./email.ts";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
@@ -47,6 +48,18 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
     confirm: () => true,
   });
   window.scrollTo = () => {};
+  // jsdom has no native modal lifecycle. Exercise the same open/close events.
+  window.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  window.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new window.Event("close"));
+  };
+  const closeEmail = async () =>
+    act(async () =>
+      document.querySelector('[aria-label="Close email"]').click(),
+    );
   let copied = "";
   Object.defineProperty(navigator, "clipboard", {
     value: {
@@ -77,7 +90,22 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
       ).set.call(el, s);
       el.dispatchEvent(new window.Event("input", { bubbles: true }));
     });
-  await click("Clear");
+  assert.equal(document.querySelector("#request").value, "");
+  assert.equal(all("#samples button").length, 0);
+  for (const label of ["Mobile app", "Community workshop"]) {
+    await click("Use sample");
+    assert.equal(all("#samples button").length, 3);
+    assert.equal(document.querySelector("#request").value, "");
+    await click(label);
+    const request = document.querySelector("#request").value;
+    assert.ok(
+      request.includes(label === "Mobile app" ? "mobile app" : "workshop"),
+    );
+    await click("Create draft");
+    assert.equal(document.querySelector("blockquote").textContent, request);
+    await click("Edit request");
+    await click("Clear");
+  }
   await click("Create draft");
   assert.ok(document.querySelector("[role=alert]"));
   await type(0, "Hi, thanks");
@@ -88,6 +116,7 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   );
   assert.equal(all("textarea")[0].value, "Hi, thanks");
   await click("Use sample");
+  await click("Bike repair website");
   await click("Create draft");
   assert.equal(document.querySelector("blockquote").textContent, sample);
   await click("“online booking”");
@@ -102,6 +131,40 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await click("Copy");
   assert.match(copied, /Who signs off/);
   const questions = copied;
+  await click("Draft client email");
+  const email = document.querySelector("dialog.email");
+  assert.ok(email.open);
+  const subject = email.querySelector("input");
+  assert.match(subject.value, /My project/);
+  assert.match(email.querySelector("textarea").value, /Who signs off/);
+  const customSubject = "Hand-off & prices #1";
+  const customBody =
+    "Hi Sam,\n\nCan we meet at 10:00 + 30 minutes?\n\nThanks,\nAlex";
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    ).set.call(subject, customSubject);
+    subject.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await type(0, customBody);
+  await click("Copy email");
+  assert.equal(copied, "Subject: " + customSubject + "\n\n" + customBody);
+  assert.match(email.textContent, /Copied/);
+  const url = new URL(email.querySelector("a").href);
+  assert.equal(url.protocol, "mailto:");
+  assert.equal(url.searchParams.get("subject"), customSubject);
+  assert.equal(
+    url.searchParams.get("body").replaceAll("\r\n", "\n"),
+    customBody,
+  );
+  await closeEmail();
+  assert.ok(!email.open);
+  await click("Copy");
+  assert.equal(copied, questions);
+  await click("Brief");
+  assert.equal(all("textarea")[0].value, "My project");
+  await click("Questions");
   await click("Add reply");
   await type(1, "Not sure yet, let me check with my partner");
   await click("Preview changes");
@@ -128,6 +191,11 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   }
   assert.equal(all("textarea").length, 3);
   assert.match(copied, /Who signs off/);
+  await click("Draft client email");
+  const regenerated = document.querySelector(".email textarea").value;
+  assert.match(regenerated, /Who signs off/);
+  assert.doesNotMatch(regenerated, /booking|Sam/i);
+  await closeEmail();
   for (const tab of ["Brief", "Checklist"]) {
     await click(tab);
     await click("Copy");
@@ -200,6 +268,15 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await type(-1, "Who has keys?");
   await click("Copy");
   assert.match(copied, /Who has keys/);
+  await click("Edit request");
+  await type(0, completeRequest);
+  await click("Create draft");
+  await click("Questions");
+  await click("Draft client email");
+  const empty = document.querySelector("dialog.email");
+  assert.match(empty.textContent, /No open questions/);
+  assert.equal(empty.querySelector("textarea, a, input"), null);
+  await closeEmail();
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 1850));
   });
@@ -703,4 +780,95 @@ test("tentative dates, future work and deferrals cannot enter the confirmed brie
   const updated = accept(original, index, "Confirm each booking by phone.");
   assert.equal(updated[index].question, "");
   assert.ok(original.every((v, i) => index === i || v === updated[i]));
+});
+
+const completeRequest =
+  "Build a website. Launch July 1. Pages: Home and Contact. Jane will approve the site.";
+test("email uses the current project name and all open questions, including those below five", () => {
+  const items = analyze(clinic);
+  const snapshot = structuredClone(items);
+  const email = draftEmail(items);
+  assert.match(email.subject, /booking web app for three clinics/);
+  assert.match(email.body, /^Hi,\n\n.*finalize the scope/);
+  assert.match(email.body, /Scope and requirements/);
+  assert.match(email.body, /Timing and responsibilities/);
+  assert.ok(email.body.endsWith("[Your name]"));
+  const questions = items.filter((i) => i.question);
+  assert.ok(questions.length > 5);
+  questions.forEach((item) => assert.ok(email.body.includes(item.question)));
+  assert.doesNotMatch(
+    email.body,
+    /North Clinic|public launch July|logo and FAQ/,
+  );
+  email.subject = "New name";
+  email.body = "New body";
+  assert.deepEqual(items, snapshot);
+});
+test("fresh emails omit accepted decisions and include current question edits", () => {
+  const items = analyze(sample);
+  const index = items.findIndex((i) => i.label === "Booking");
+  assert.ok(draftEmail(items).body.includes(items[index].question));
+  const updated = accept(items, index, "Collect a callback request.");
+  updated.find((i) => i.label === "Pages").question =
+    "Which pages need translations?";
+  const email = draftEmail(updated);
+  assert.doesNotMatch(email.body, /booking|callback request/i);
+  assert.match(email.body, /Which pages need translations/);
+  assert.doesNotMatch(email.body, /We’ll send the photos/);
+});
+test("email quotes both sides of unresolved conflicts, even after a question edit", () => {
+  const items = analyze(
+    "Build a website. Call to confirm every booking. Bookings must be confirmed instantly. Launch June 3. Launch June 7.",
+  );
+  const booking = items.findIndex((i) => i.label === "Booking");
+  const original = draftEmail(items).body;
+  for (const quote of [
+    "Call to confirm every booking",
+    "Bookings must be confirmed instantly",
+    "Launch June 3",
+    "Launch June 7",
+  ]) {
+    assert.equal(original.split("“" + quote + "”").length, 2);
+  }
+  items[booking].question = "Which rule should we implement?";
+  assert.match(
+    draftEmail(items).body,
+    /“Call to confirm every booking”.*“Bookings must be confirmed instantly”\s+Which rule should we implement\?/,
+  );
+  const revised = draftEmail(accept(items, booking, "Call to confirm."));
+  assert.doesNotMatch(revised.body, /booking/i);
+  assert.match(revised.body, /Launch June 3/);
+});
+test("no unresolved questions returns no email, including blank and already covered prompts", () => {
+  assert.equal(draftEmail(analyze(completeRequest)), null);
+  const items = analyze(sample);
+  const pages = items.find((i) => i.label === "Pages");
+  const covered = { ...pages, question: "", brief: "Home and Contact" };
+  assert.equal(
+    draftEmail([pages, covered, { ...pages, question: "  " }]),
+    null,
+  );
+  assert.equal(draftEmail([]), null);
+});
+test("copy includes editable subject and message", () => {
+  assert.equal(
+    copyText({ subject: "Scope", body: "Hello,\nWhat date?" }),
+    "Subject: Scope\n\nHello,\nWhat date?",
+  );
+});
+test("mailto encodes unicode and reserved characters without adding headers or recipients", () => {
+  const draft = {
+    subject: "A & B? #1 + 50% ☀",
+    body: "Hi,\nWhat about café & tea? #2 + ☀\n&bcc=other@example.com",
+  };
+  const link = mailto(draft);
+  assert.ok(link.startsWith("mailto:?subject="));
+  const url = new URL(link);
+  assert.deepEqual([...url.searchParams.keys()], ["subject", "body"]);
+  assert.equal(url.searchParams.get("subject"), draft.subject);
+  assert.equal(
+    url.searchParams.get("body"),
+    draft.body.replaceAll("\n", "\r\n"),
+  );
+  assert.equal(url.hash, "");
 });

@@ -20,6 +20,8 @@ export type Item = {
   task: string;
   reply?: string;
   review?: boolean;
+  conflictQuotes?: string[];
+  missingPrompt?: string;
 };
 // Extract spans directly from the input. Never reconstruct an implied verb or object.
 const vague =
@@ -236,6 +238,7 @@ type Add = (
   sources: string[],
   question?: string,
   why?: string,
+  conflictQuotes?: string[],
 ) => void;
 function milestones(lines: string[], launch: string, add: Add) {
   const groups = new Map<string, Map<string, string>>();
@@ -302,6 +305,7 @@ function milestones(lines: string[], launch: string, add: Add) {
               "?",
         [...contexts.get(key)!].map((q) => "“" + q + "”").join(" / ") +
           " — These dates compete for the same milestone. An earlier deadline could reduce the time for review.",
+        [...contexts.get(key)!],
       );
   }
   if (!groups.has(main)) {
@@ -328,9 +332,24 @@ function milestones(lines: string[], launch: string, add: Add) {
 
 export function analyze(text: string) {
   const items: Item[] = [];
-  function add(label: string, sources: string[], question = "", why = "") {
+  function add(
+    label: string,
+    sources: string[],
+    question = "",
+    why = "",
+    conflictQuotes?: string[],
+  ) {
     const value = question ? pending : sources[0];
-    items.push({ label, sources, question, why, brief: value, task: value });
+    items.push({
+      label,
+      sources,
+      question,
+      why,
+      brief: value,
+      task: value,
+      conflictQuotes,
+      missingPrompt: sources.length ? undefined : question,
+    });
   }
   const all = clauses(text);
   if (!all.length) return [];
@@ -348,6 +367,7 @@ export function analyze(text: string) {
         sources.map((q) => "“" + q + "”").join(" or ") +
         "?",
       "These instructions disagree. The choice changes the work to quote.",
+      sources,
     );
   const sentences = all.filter((s) => !withheld.has(clean(s)));
   const definite = sentences.filter((s) => !isOpen(s));
@@ -516,6 +536,7 @@ export function analyze(text: string) {
         methods.quotes.map((q) => "“" + q + "”").join(" or ") +
         "?",
       "Automatic confirmation needs availability checks. Manual confirmation needs a staff review step.",
+      methods.quotes,
     );
   else if (
     [...features, title ?? ""].some((f) =>
