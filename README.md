@@ -9,9 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://briefready-one-delta.vercel.app/"><strong>Try the live demo ↗</strong></a>
-  &nbsp; · &nbsp; <a href="#try-it-in-a-minute">Try an example</a>
-  &nbsp; · &nbsp; <a href="#run-locally">Run locally</a>
+  <a href="#try-it-in-a-minute">Try an example</a>
   &nbsp; · &nbsp; <a href="#under-the-hood">Under the hood</a>
 </p>
 
@@ -56,7 +54,7 @@ flowchart TD
 
 ## Try it in a minute
 
-1. Open [BriefReady](https://briefready-one-delta.vercel.app/), choose **Use sample → Bike repair website** and click **Create draft**.
+1. Open BriefReady, choose **Use sample → Bike repair website** and click **Create draft**.
 2. In **Review**, select **“online booking”** to highlight the exact words in the original message.
 3. In **Questions**, choose **Add reply** on the booking question and paste the answer below.
 
@@ -122,7 +120,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The hosted demo may differ from your checkout.
+Open the local URL printed by Vite.
 
 | Command | Purpose |
 |---|---|
