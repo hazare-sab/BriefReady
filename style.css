@@ -46,17 +46,9 @@ nav strong {
   margin-right: auto;
 }
 .logo {
-  background: #f56130;
-  color: white;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
+  color: var(--orange);
   width: 36px;
   height: 36px;
-}
-.logo svg {
-  width: 24px;
-  height: 24px;
 }
 button {
   border: none;
@@ -323,14 +315,27 @@ aside p,
   border-color: currentColor;
 }
 .group {
+  width: fit-content;
   margin: 24px 0 0;
-  color: #307353;
+  padding: 6px 12px;
+  border-radius: 8px;
+  letter-spacing: 1px;
+}
+.g0 {
+  background: #e2f5e9;
+  color: #206343;
 }
 .g1 {
-  color: #a05a06;
+  background: #fff1ce;
+  color: #854900;
 }
 .g2 {
-  color: #69655d;
+  background: #ffe6e3;
+  color: #a1322c;
+}
+.g3 {
+  background: #efeaff;
+  color: #604396;
 }
 .detail,
 .line {
@@ -437,7 +442,8 @@ input {
 }
 @media (max-width: 580px) {
   .intro img {
-    display: none;
+    width: min(24%, 95px);
+    top: -36px;
   }
   h1 {
     font-size: 10vw;
@@ -459,10 +465,6 @@ input {
 .evidence textarea {
   font-weight: 400;
 }
-.g3 {
-  color: #995125;
-}
-
 dialog.email {
   width: min(640px, 94%);
   max-width: none;
@@ -513,5 +515,45 @@ dialog.email {
   .email-actions > * {
     width: 100%;
     justify-content: center;
+  }
+}
+
+.reply-review h3 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+}
+.reply-review dl {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 8px 0;
+}
+.reply-review dl > div {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  gap: 10px;
+  padding: 12px;
+}
+.reply-review dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.reply-review dt {
+  font-weight: 600;
+}
+.reply-review dd {
+  margin: 0;
+}
+.reply-review ul {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+.reply-review summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+@media (max-width: 500px) {
+  .reply-review dl > div {
+    grid-template-columns: 1fr;
+    gap: 3px;
   }
 }

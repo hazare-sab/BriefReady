@@ -153,6 +153,7 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   assert.match(email.textContent, /Copied/);
   const url = new URL(email.querySelector("a").href);
   assert.equal(url.protocol, "mailto:");
+  assert.equal(url.pathname, "");
   assert.equal(url.searchParams.get("subject"), customSubject);
   assert.equal(
     url.searchParams.get("body").replaceAll("\r\n", "\n"),
@@ -165,26 +166,28 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await click("Brief");
   assert.equal(all("textarea")[0].value, "My project");
   await click("Questions");
-  await click("Add reply");
+  await click("Paste client’s reply");
   await type(1, "Not sure yet, let me check with my partner");
-  await click("Preview changes");
+  await click("Review client’s reply");
   assert.match(
     document.querySelector('[role="alert"]').textContent,
     /stays open/,
   );
   assert.equal(
-    all("button").find((b) => b.textContent.trim() === "Accept")?.disabled,
+    all("button").find(
+      (b) => b.textContent.trim() === "Update brief and checklist",
+    )?.disabled,
     true,
   );
   await click("Copy");
   assert.equal(copied, questions);
   await type(1, "Use a callback form.");
-  await click("Preview changes");
+  await click("Review client’s reply");
   await click("Reject");
-  for (const action of ["Reject", "Accept"]) {
-    await click("Add reply");
+  for (const action of ["Reject", "Update brief and checklist"]) {
+    await click("Paste client’s reply");
     await type(1, "Call to confirm each booking.");
-    await click("Preview changes");
+    await click("Review client’s reply");
     await click(action);
     await click("Copy");
     if (action === "Reject") assert.equal(copied, questions);
@@ -196,6 +199,7 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   assert.match(regenerated, /Who signs off/);
   assert.doesNotMatch(regenerated, /booking|Sam/i);
   await closeEmail();
+  assert.doesNotMatch(copied, /booking/i);
   for (const tab of ["Brief", "Checklist"]) {
     await click(tab);
     await click("Copy");
@@ -203,6 +207,39 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
     assert.match(copied, /Launch date: To be confirmed./);
     assert.match(copied, /We’ll send the photos/);
     if (tab === "Brief") assert.match(copied, /My project/);
+  }
+  await click("Questions");
+  const approvalReply = "managr, they will check spare parts availability";
+  const addApproval = async () =>
+    act(async () =>
+      all("button")
+        .filter((b) => b.textContent.trim() === "Paste client’s reply")
+        .at(-1)
+        .click(),
+    );
+  await addApproval();
+  await type(-1, approvalReply);
+  await click("Review client’s reply");
+  const preview = document.querySelector(".reply-review");
+  assert.ok(preview.textContent.includes(approvalReply));
+  assert.match(preview.textContent, /Who signs off/);
+  assert.deepEqual(
+    all(".reply-review dd").map((d) => d.textContent),
+    ["Manager", "Spare parts availability"],
+  );
+  await click("Edit pasted reply");
+  assert.equal(all("textarea").at(-1).value, approvalReply);
+  await click("Review client’s reply");
+  await click("Update brief and checklist");
+  assert.equal(all("textarea").length, 2);
+  for (const tab of ["Brief", "Checklist"]) {
+    await click(tab);
+    await click("Copy");
+    assert.match(
+      copied,
+      /Approved by: Manager\nApproval criteria: Spare parts availability/,
+    );
+    assert.match(copied, /Pages: To be confirmed/);
   }
   await type(0, "Custom task");
   await click("Copy");
@@ -221,10 +258,10 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   await click("“place cake orders”");
   assert.equal(document.querySelector("mark").textContent, "place cake orders");
   await click("Questions");
-  await click("Add reply");
+  await click("Paste client’s reply");
   await type(1, "Use a request form.");
-  await click("Preview changes");
-  await click("Accept");
+  await click("Review client’s reply");
+  await click("Update brief and checklist");
   for (const tab of ["Brief", "Checklist"]) {
     await click(tab);
     await click("Copy");
@@ -277,6 +314,7 @@ test("paste, highlight, edit, copy, reject and accept, then try a mobile app", a
   assert.match(empty.textContent, /No open questions/);
   assert.equal(empty.querySelector("textarea, a, input"), null);
   await closeEmail();
+  assert.match(document.body.textContent, /All questions answered/);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 1850));
   });
@@ -871,4 +909,39 @@ test("mailto encodes unicode and reserved characters without adding headers or r
     draft.body.replaceAll("\n", "\r\n"),
   );
   assert.equal(url.hash, "");
+});
+test("approval review preserves raw evidence and limits formatting to clear approval replies", () => {
+  const items = analyze(sample);
+  const approval = items.findIndex((v) => v.label === "Approval");
+  const booking = items.findIndex((v) => v.label === "Booking");
+  const reply = "Alex will approve. They’ll verify mobile accessibility.";
+  const next = accept(items, approval, reply);
+  assert.equal(next[approval].reply, reply);
+  assert.equal(
+    next[approval].brief,
+    "Approved by: Alex\nApproval criteria: Mobile accessibility",
+  );
+  assert.equal(next[approval].task, next[approval].brief);
+  assert.ok(items.every((v, i) => i === approval || v === next[i]));
+  assert.equal(accept(items, booking, reply)[booking].brief, reply);
+  for (const raw of [
+    "The design team signs off after testing.",
+    "Alex or Kim, they will review the layout.",
+    "Jo will approve. They will check pricing. Keep a signed copy.",
+  ]) {
+    const accepted = accept(items, approval, raw)[approval];
+    assert.equal(accepted.reply, raw);
+    assert.equal(accepted.brief, raw);
+    assert.equal(accepted.task, raw);
+  }
+});
+
+test("workshop email skips the confirmed readiness deadline", () => {
+  const project = "Organize a two-day photography workshop for 20 volunteers";
+  const email = draftEmail(analyze(
+    project + ". We’ll supply the cameras. Budget: $900. Everything must be ready by 15 May.",
+  ));
+  assert.equal(email.subject, "Scope questions — " + project);
+  assert.match(email.body, /Who will approve/);
+  assert.doesNotMatch(email.body, /15 May/);
 });

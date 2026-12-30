@@ -71,6 +71,9 @@ export function hasRemainder(phrase: string, sources: string[]) {
   if (!matches.length) return true;
   let rest = phrase;
   for (const quote of matches) rest = rest.replaceAll(quote, " ");
+  if (/^everything\s+(?:(?:must|should|will) be|is) ready\s+by\b/i.test(phrase)) {
+    rest = rest.replace(/^everything\b/i, " ");
+  }
   return !!rest
     .replace(/\b(?:where|so|lets?)\s+[\w-]+\s*(?:can|must|should)?\b/gi, " ")
     .replace(

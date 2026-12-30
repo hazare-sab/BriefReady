@@ -8,7 +8,6 @@ import {
   Copy,
   Check,
   MessageSquareText,
-  FileCheck2,
   ListChecks,
   ScanText,
   FlaskConical,
@@ -21,6 +20,7 @@ import {
   analyze,
   accept,
   replyIssue,
+  proposeReply,
   pending,
   type Item,
 } from "./analysis.ts";
@@ -152,7 +152,19 @@ const samples = [
   },
 ];
 
+function firstFlight() {
+  try {
+    const key = "briefready:plane";
+    if (window.sessionStorage.getItem(key)) return false;
+    window.sessionStorage.setItem(key, "seen");
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 function App() {
+  const [animatePlane, setAnimatePlane] = useState(firstFlight);
   const [text, setText] = useState("");
   const [showSamples, setShowSamples] = useState(false);
   const [draft, setDraft] = useState<Item[] | null>(null);
@@ -164,9 +176,14 @@ function App() {
       <header>
         <nav>
           <strong>
-            <span className="logo">
-              <FileCheck2 />
-            </span>
+            <svg className="logo" viewBox="0 0 40 40" aria-hidden="true">
+              <g strokeLinejoin="round" strokeWidth="2">
+                <path fill="#27312e" stroke="#27312e" d="M13 17 12 34 23 26 36 4Z" />
+                <path fill="#ff8855" stroke="#ff8855" d="M2 13 37 3 14 19Z" />
+                <path fill="currentColor" stroke="currentColor" d="M17 22 37 3 29 36Z" />
+              </g>
+              <path fill="#ffd1ad" d="M14 18 37 3 17 22 12 34Z" />
+            </svg>
             BriefReady
           </strong>
           <button onClick={() => help.current?.showModal()}>
@@ -184,10 +201,12 @@ function App() {
         </p>
         <p>
           Check the quotes against the original, then edit your questions, brief
-          and checklist. Add a reply to one question and approve only a clear
-          answer to that question.
+          and checklist. Send the questions to your client outside BriefReady.
+          When they respond, paste each answer under its question.
         </p>
-        <p>Copy your work before refreshing. Nothing is saved or sent.</p>
+        <p>
+          Copy your work before refreshing. Drafts stay in this browser session.
+        </p>
         <button className="primary" onClick={() => help.current?.close()}>
           Got it
         </button>
@@ -206,7 +225,7 @@ function App() {
       ) : (
         <main className="start">
           <section className="intro">
-            <img src="/plane.svg" alt="" />
+            <img src={animatePlane ? "/plane.svg#fly" : "/plane.svg"} alt="" />
             <div className="eyebrow">Project brief builder</div>
             <h1>
               From request to <em>brief.</em>
@@ -301,6 +320,7 @@ function App() {
                       return;
                     }
                     setShowSamples(false);
+                    setAnimatePlane(false);
                     setDraft(result);
                     window.scrollTo(0, 0);
                   } catch {
@@ -326,7 +346,7 @@ function App() {
               <CircleHelp />
               <div>
                 <b>Clarify gaps</b>
-                <p>Prioritize client questions.</p>
+                <p>Decide what to ask your client.</p>
               </div>
             </div>
             <div>
@@ -343,6 +363,62 @@ function App() {
   );
 }
 const tabs = ["Review", "Questions", "Brief", "Checklist"];
+function ReplyReview({
+  item,
+  reply,
+  onAccept,
+  onReject,
+  onEdit,
+}: {
+  item: Item;
+  reply: string;
+  onAccept: () => void;
+  onReject: () => void;
+  onEdit: () => void;
+}) {
+  const { fields } = proposeReply(item, reply);
+  const changed = item.brief !== pending || item.task !== pending;
+  return (
+    <section className="answer reply-review" aria-label="Review client reply">
+      <h2>Review client reply</h2>
+      <h3>Question you asked</h3>
+      <div>{item.question}</div>
+      <h3>Client’s reply</h3>
+      <div>“{reply}”</div>
+      <button className="link" onClick={onEdit}>
+        Edit pasted reply
+      </button>
+      <h3>Current status</h3>
+      <div>Awaiting confirmation</div>
+      {changed && (
+        <details>
+          <summary>See the text this will replace</summary>
+          <p>Current brief — {item.brief || pending}</p>
+          <p>Current checklist — {item.task || pending}</p>
+        </details>
+      )}
+      <h3>Proposed update</h3>
+      <dl>
+        {fields.map((f) => (
+          <div key={f.name}>
+            <dt>{f.name}</dt>
+            <dd>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3>What happens if you accept?</h3>
+      <ul>
+        <li>The brief and checklist will use the update above.</li>
+        <li>This question will be marked as answered.</li>
+        <li>All other questions will stay as they are.</li>
+      </ul>
+      <button className="primary" onClick={onAccept}>
+        Update brief and checklist
+      </button>
+      <button onClick={onReject}>Reject</button>
+    </section>
+  );
+}
 function Workspace({
   original,
   initial,
@@ -548,7 +624,7 @@ function Workspace({
                 },
               )}
               <button className="primary" onClick={() => show(1)}>
-                Review questions <ArrowRight />
+                Review questions for your client <ArrowRight />
               </button>
             </>
           ) : (
@@ -556,18 +632,19 @@ function Workspace({
               <div className="row">
                 <h2>
                   {tab === 1
-                    ? "Client questions"
+                    ? "Questions for your client"
                     : tab === 2
                       ? "Project brief"
                       : "Deliverables checklist"}
                 </h2>
                 <CopyButton key={value} value={value} />
               </div>
-              <p>
-                {tab === 1
-                  ? "Highest impact first. Edit before sending. Copy includes the questions shown."
-                  : "Edit any line before copying. Open decisions stay marked until confirmed."}
-              </p>
+              {tab !== 1 && (
+                <p>
+                  Edit any line before copying. Open decisions stay marked until
+                  confirmed.
+                </p>
+              )}
               {tab === 1 && <ClientEmail items={items} />}
               {tab === 1 && remaining.length > 5 && (
                 <button className="link" onClick={() => expand(!expanded)}>
@@ -585,79 +662,69 @@ function Workspace({
                       <b>
                         {open.indexOf(v) + 1}. {v.label}
                       </b>
-                      <Edit
-                        label={v.label + " question"}
-                        value={v.question === " " ? "" : v.question}
-                        change={(question) =>
-                          update(i, { question: question || " " })
-                        }
-                      />
-                      <p>{v.why}</p>
-                      {active !== i ? (
-                        <button className="soft" onClick={() => start(i)}>
-                          <Reply />
-                          Add reply
-                        </button>
+                      {active === i && preview && !issue ? (
+                        <ReplyReview
+                          item={v}
+                          reply={reply}
+                          onEdit={() => view(false)}
+                          onReject={() => start(-1)}
+                          onAccept={() => {
+                            set(accept(items, i, reply));
+                            start(-1);
+                            notify(
+                              v.label + " updated in the brief and checklist.",
+                            );
+                          }}
+                        />
                       ) : (
-                        <div className="answer">
-                          <label>
-                            Client reply
-                            <textarea
-                              autoFocus
-                              placeholder="Paste the answer to this question only…"
-                              value={reply}
-                              onChange={(e) => {
-                                write(e.target.value);
-                                view(false);
-                              }}
-                            />
-                          </label>
-                          {issue ? (
-                            <>
-                              <p role="alert">{issue}</p>
-                              <button disabled className="primary">
-                                Accept
-                              </button>
-                            </>
-                          ) : preview ? (
-                            <>
-                              <b>Proposed change · {v.label}</b>
-                              <p>Brief — {v.brief}</p>
-                              <p>Checklist — {v.task}</p>
-                              <p>
-                                Replace both with <strong>{reply}</strong>
-                              </p>
-                              <p>
-                                Accept only if this fully answers the question.
-                                This removes it from the list.
-                              </p>
-                              <button
-                                className="primary"
-                                onClick={() => {
-                                  set(accept(items, i, reply));
-                                  start(-1);
-                                  notify(
-                                    v.label +
-                                      " updated in the brief and checklist.",
-                                  );
-                                }}
-                              >
-                                Accept
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              className="primary"
-                              disabled={!reply.trim()}
-                              onClick={() => view(true)}
-                            >
-                              Preview changes
+                        <>
+                          <Edit
+                            label={v.label + " question"}
+                            value={v.question === " " ? "" : v.question}
+                            change={(question) =>
+                              update(i, { question: question || " " })
+                            }
+                          />
+                          <p>{v.why}</p>
+                          {active !== i ? (
+                            <button className="soft" onClick={() => start(i)}>
+                              <Reply />
+                              Paste client’s reply
                             </button>
+                          ) : (
+                            <div className="answer">
+                              <label>
+                                Your client’s answer
+                                <textarea
+                                  autoFocus
+                                  placeholder="Paste what your client said about this question…"
+                                  value={reply}
+                                  onChange={(e) => {
+                                    write(e.target.value);
+                                    view(false);
+                                  }}
+                                />
+                              </label>
+                              {issue ? (
+                                <>
+                                  <p role="alert">{issue}</p>
+                                  <button disabled className="primary">
+                                    Update brief and checklist
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  className="primary"
+                                  disabled={!reply.trim()}
+                                  onClick={() => view(true)}
+                                >
+                                  Review client’s reply
+                                </button>
+                              )}
+                              <button onClick={() => start(-1)}>Cancel</button>
+                            </div>
                           )}
-                          <button onClick={() => start(-1)}>
-                            {preview && !issue ? "Reject" : "Cancel"}
-                          </button>
-                        </div>
+                        </>
                       )}
                     </div>
                   )
@@ -785,7 +852,7 @@ function EvidenceForm({
       )}
       {status !== "Confirmed" && (
         <label>
-          Question
+          Question for your client
           <textarea
             key="question"
             name="question"

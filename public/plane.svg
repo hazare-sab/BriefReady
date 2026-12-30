@@ -1,10 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 180" fill="none" stroke="#242823" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-<path stroke-dasharray="6 7" d="M6 128C56 167 151 159 130 111C114 76 66 131 125 142Q166 151 207 94"/>
+<svg id="fly" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 180" fill="none" stroke="#242823" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    #fly:target .trail { animation: draw 1.25s ease-in-out both; }
+    .plane {
+      transform-origin: 240px 70px;
+      animation: float 4.6s ease-in-out infinite;
+    }
+    #fly:target .plane {
+      animation: glide 1.35s ease-in-out both, float 4.6s 1.35s ease-in-out infinite;
+    }
+    #fly:target .sparks { animation: sparkle .45s 1.05s ease-out both; }
+  }
+  @keyframes float {
+    0%, 100% { transform: none; }
+    36% { transform: translate(3px, -4px) rotate(-1.5deg); }
+    76% { transform: translate(-2px, 4px) rotate(2deg); }
+  }
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes glide {
+    0% { opacity: 0; transform: translate(-208px, 52px) rotate(48deg) scale(.24); }
+    20% { opacity: 1; }
+    38% { transform: translate(-115px, 68px) rotate(-18deg) scale(.45); }
+    55% { transform: translate(-130px, 43px) rotate(-34deg) scale(.58); }
+    70% { transform: translate(-86px, 61px) rotate(16deg) scale(.73); }
+    92% { transform: translate(3px, -3px) rotate(-3deg); }
+    100% { transform: none; }
+  }
+  @keyframes sparkle { from { opacity: 0; } 55% { stroke-width: 5; } to { opacity: 1; } }
+</style>
+<defs>
+  <path id="loop" d="M6 128C56 167 151 159 130 111C114 76 66 131 125 142Q166 151 207 94"/>
+  <mask id="reveal">
+    <path class="trail" stroke="white" stroke-width="6" pathLength="1" stroke-dasharray="1" d="M6 128C56 167 151 159 130 111C114 76 66 131 125 142Q166 151 207 94"/>
+  </mask>
+</defs>
+<use href="#loop" mask="url(#reveal)" stroke-dasharray="6 7"/>
+<g class="plane">
 <g transform="rotate(-9 240 70)">
 <path fill="#fa6739" d="M159 56L314 20L235 133L217 84Z"/>
 <path fill="#ffd1ad" d="M217 84L314 20L224 94L208 121Z"/>
 <path fill="#27312e" d="M208 121L224 94L228 108Z"/>
 <path d="M174 58L289 30M240 121L295 47" stroke="#ffb083"/>
 </g>
-<path d="M149 34L138 23M162 26L160 10M136 45L123 41M297 111v20m-9-10h18M55 80v14m-6-7h12" stroke="#ed592a" stroke-width="3"/>
+</g>
+<path class="sparks" d="M149 34L138 23M162 26L160 10M136 45L123 41M297 111v20m-9-10h18M55 80v14m-6-7h12" stroke="#ed592a" stroke-width="3"/>
 </svg>
