@@ -1,49 +1,148 @@
-# BriefReady
+<p align="center">
+  <img src="./public/plane.svg" width="172" alt="An orange paper plane following a looping path">
+</p>
 
-[Live BriefReady demo](https://briefready-one-delta.vercel.app/)
+<h1 align="center">BriefReady</h1>
 
-The hosted version may differ from your checkout. To test the local rules, run the commands below.
+<p align="center">
+  <strong>Turn a vague client message into a project brief you can quote from.</strong>
+</p>
 
-Use Node 22.13+ and npm. Tested with Node 26.13.1.
+<p align="center">
+  <a href="https://briefready-one-delta.vercel.app/"><strong>Try the live demo ↗</strong></a>
+  &nbsp; · &nbsp; <a href="#try-it-in-a-minute">Try an example</a>
+  &nbsp; · &nbsp; <a href="#run-locally">Run locally</a>
+  &nbsp; · &nbsp; <a href="#under-the-hood">Under the hood</a>
+</p>
+
+## What does “online booking” actually mean?
+
+> We need a bike repair shop website with online booking ASAP. We’ll send the photos.
+
+A callback form and a live reservation calendar could both satisfy that message. They take very different amounts of work. BriefReady helps freelancers and small teams spot that difference **before agreeing on a price or deadline**.
+
+| What the client said | How BriefReady reads it | What to do next |
+|---|---|---|
+| “bike repair shop website” | 🟢 Confirmed | Include the website in the brief. |
+| “We’ll send the photos” | 🟢 Confirmed | Record who supplies the photos. |
+| “online booking” | 🟠 Unclear | Ask whether customers request a slot or reserve it instantly. |
+| “ASAP” | 🟠 Unclear | Ask for a launch date. |
+| No page list or approval process | ⚪ Missing | Keep both marked **To be confirmed.** |
+
+## How it works
+
+```mermaid
+flowchart TD
+    A["Paste a client request"] --> B["Review the draft beside the original"]
+    B --> C["Confirmed details"]
+    B --> D["Open questions and conflicts"]
+    C --> E["Edit the brief and checklist"]
+    D --> F["Draft a clarification email"]
+    F --> G["Preview a client reply"]
+    G --> H{"Does it answer the question?"}
+    H -->|Yes, accept| E
+    H -->|No, keep open| D
+    E --> I["Copy the brief or checklist"]
+
+    classDef start fill:#ffdfc9,stroke:#da602f,color:#552711
+    classDef confirmed fill:#e0f2e6,stroke:#47815c,color:#173e28
+    classDef review fill:#fff3ce,stroke:#bd8a28,color:#543b10
+    classDef work fill:#f5f5f0,stroke:#85877b,color:#252923
+    class A,I start
+    class C,E confirmed
+    class D,H review
+    class B,F,G work
+```
+
+## Try it in a minute
+
+1. Open [BriefReady](https://briefready-one-delta.vercel.app/), choose **Use sample → Bike repair website** and click **Create draft**.
+2. In **Review**, select **“online booking”** to highlight the exact words in the original message.
+3. In **Questions**, choose **Add reply** on the booking question and paste the answer below.
+
+   > Collect a name, phone number and preferred date. We’ll call to confirm.
+
+4. Choose **Preview changes**. Try **Reject** first, then repeat and **Accept**. Compare the **Brief** and **Checklist** tabs.
+
+| Decision | Before the reply | After acceptance |
+|---|---|---|
+| Booking | To be confirmed. | Collect a name, phone number and preferred date. We’ll call to confirm. |
+| Photos | We’ll send the photos | We’ll send the photos |
+| Launch date, pages and approval | Three open questions | Still open |
+
+**One reply closes one question.** The other decisions stay visible when you copy the brief or checklist.
+
+> [!TIP]
+> Try the **Mobile app** or **Community workshop** sample next. Or paste a request from your own field and see which details need a second look.
+
+## Draft a client email
+
+In **Questions**, choose **Draft client email**. The email uses the current project for its subject and includes open questions beyond the first five shown. Conflicts keep the client’s original wording. Accepted answers drop out of the next draft.
+
+Edit the subject and message, replace `[Your name]`, then choose an action.
+
+| Action | What happens |
+|---|---|
+| **Copy email** | Copies the subject and body together. |
+| **Open in email app** | Opens an encoded `mailto:` link with the recipient blank. Add the recipient and review the message in your email app. |
+
+**BriefReady never sends email.** Closing the editor discards email-only edits. Reopening it generates a fresh message without changing the brief. If your mail app truncates a long message, use **Copy email** instead.
+
+<details>
+<summary><strong>What if the rules miss something?</strong></summary>
+
+- **Needs review** preserves unfamiliar wording with a suggested question. Use **Review quote** to change the field, wording or status.
+- **Add quote** lets you select a missed phrase from the original. A confirmed quote must match the request exactly.
+- **Add question** records a decision the client never mentioned. Expand the question list to edit or copy all open items.
+- **Mark unclear** reopens a detail that needs checking. Editing brief or checklist text alone leaves the question open.
+
+</details>
+
+<details>
+<summary><strong>What happens with conflicts, dates and uncertain replies?</strong></summary>
+
+| Example | Expected behavior |
+|---|---|
+| “Call to confirm every booking” and “Bookings must be confirmed instantly” | Ask which instruction applies and keep both methods out of confirmed scope. |
+| “Pilot June 10” and “public launch July 1” | Keep the milestones separate. |
+| “Ready by 15 May” | Recognize a deadline. |
+| “We may add payments later” | Keep payments outside confirmed launch scope. |
+| “Not sure yet, let me check” | Block acceptance and leave the question open. |
+
+The English rules can miss complex clauses, conflicting instructions or hedged replies. They do not validate calendar dates or infer a missing year. Check each quote and split multi-topic replies before accepting them. Acceptance copies the reply verbatim into the selected field in both outputs.
+
+</details>
+
+## Run locally
+
+Use **Node.js 22.13+** and **npm**. The project has been tested with Node.js 26.13.1.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Run `npm test` for the rules and DOM workflow tests. Run `npm run build` for type checking and a static production build.
+Open the local URL printed by Vite. The hosted demo may differ from your checkout.
 
-## Judge walkthrough
+| Command | Purpose |
+|---|---|
+| `npm test` | Run the analysis, reply, email and simulated interface tests. |
+| `npm run build` | Type-check the project and build the static site in `dist/`. |
 
-1. Choose **Use sample** and select **Bike repair website**, then create a draft. Select “online booking” to highlight the exact words. Check the two confirmed facts, two ambiguities and two missing decisions.
-2. In Questions, edit the approval question. Add a booking reply such as “Collect a name, phone number and preferred date. We’ll call to confirm.” Preview and reject it. Repeat and accept. Verify the other three questions and the photo commitment remain.
-3. Edit and copy the brief and checklist separately. The other decisions remain “To be confirmed.” Checkboxes track completed confirmed items. Copy before refreshing or leaving.
-4. Edit the request and try “Build a mobile app with notifications.” Look for screens, notification details, launch and approval. Try a sales dashboard, an empty request and “We may add online payments later.”
+> [!IMPORTANT]
+> Drafts live in browser memory. Copy your work before refreshing. No account, database, model API or secret key is required.
 
-## Draft a client clarification email
+## Under the hood
 
-1. Review the draft, edit the questions and accept any replies that resolve them. In **Questions**, select **Draft client email**.
-2. BriefReady uses the current project brief for the subject and draws from the full list of open questions, including those beyond the first five. Conflicts include the original wording. If no questions remain, the editor shows an empty state.
-3. Review the subject and message, remove any questions the rules missed answers to, and replace `[Your name]`. These edits affect only this email. Closing the editor discards them. Opening it again generates a fresh draft from the current project.
-4. **Copy email** copies the subject and body together. **Open in email app** passes both to your device’s email handler through an encoded `mailto:` link with no recipient. Add the recipient and review the message there. If there is no configured handler or a long message is truncated, use **Copy email** instead.
+| File | Responsibility |
+|---|---|
+| [main.tsx](./main.tsx) | React and TypeScript workspace, editable fields, reply previews and copy controls |
+| [analysis.ts](./analysis.ts) | Request analysis, milestone grouping, question priority and reply checks |
+| [evidence.ts](./evidence.ts) | Commitment wording, exclusions, contradictions and unrecognized details |
+| [email.ts](./email.ts) | Email composition, clipboard formatting and encoded mail links |
+| [style.css](./style.css) | Responsive layout and styling |
+| [tests.mjs](./tests.mjs) | Regression tests and simulated user journeys |
 
-**BriefReady drafts the message but never sends it.** You decide whether to send it from your email app.
+Vite serves and bundles the app. Lucide supplies the icons. The rules run in the browser without an AI service. Tests use Node, tsx and jsdom with a simulated clipboard. They do not verify visual layout, system clipboard permissions or native email apps.
 
-## Reviewing unfamiliar work
-
-Check the original message against the draft. **Needs review** keeps wording the rules could not fully interpret next to an editable question. Use **Review quote** to correct the field, wording or status. Select text in the original and choose **Add quote** for a missed detail. Only exact quotes can be saved as confirmed facts. Use **Add question** for a missing decision with no source. Questions shows the highest priorities first. Expand the list to edit or copy all open questions.
-
-## What the rules check
-
-- The analyzer uses English request verbs to find the work, including non-digital projects such as workshops, campaigns, services, documents and fabrication. Only verbatim source text goes into automatically confirmed fields. An unclear project description gets a clarification question.
-- A repeated or incompatible instruction can affect the quote. The analyzer checks opposing actions, some incompatible field values and manual versus automatic booking confirmation. It puts detected conflicts first and keeps both options out of confirmed scope.
-- The date rules distinguish a month in “15 May” from a possibility in “may add”. They group deadlines by milestone, keep pilots separate from public launches and ask about competing dates. The rules do not validate calendar dates or infer a missing year.
-- Messages consisting only of recognized greetings or sign-offs stay in the input box. The app asks for project details before creating a draft.
-
-## Implementation and limits
-
-- The React and TypeScript interface in main.tsx holds one in-memory draft. Plain CSS handles responsive layout. Lucide supplies icons. Vite serves and bundles the app. No storage, analytics, accounts, external API, model, or dataset. No client messages are sent.
-- The rules run locally in `analysis.ts` and `evidence.ts`. No model or secret key is required. Missing decisions have no source quote. The Questions tab shows the first five open items by default.
-- Rules can miss embedded clauses, misclassify intent, or miss dates and conflicts. Check the evidence, flag a mistaken fact as unclear or select a missed quote to add it. Preview blocks common non-answers such as “Not sure yet” and leaves the question open. These rules can miss evasive wording or flag a valid answer. Check that the reply answers the question before accepting it. Acceptance copies the reply verbatim to the selected field in both outputs. Split multi-topic replies yourself. Editing output wording alone does not resolve questions.
-- Tests use Node, tsx and jsdom with a simulated clipboard. They check the generated email text and link without opening a mail client. They do not verify OS clipboard permissions, visual layout or real user feedback.
-- Codex assisted with implementation, illustration, documentation and automated tests.
+Codex assisted with implementation, illustration, documentation and automated tests.
