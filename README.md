@@ -35,7 +35,7 @@ flowchart TD
     B --> C["Confirmed details"]
     B --> D["Open questions and conflicts"]
     C --> E["Edit the brief and checklist"]
-    D --> F["Draft a clarification email"]
+    D --> F["Draft an email or copy questions"]
     F --> G["Preview a client reply"]
     G --> H{"Does it answer the question?"}
     H -->|Yes, accept| E
@@ -56,11 +56,11 @@ flowchart TD
 
 1. Open BriefReady, choose **Use sample → Bike repair website** and click **Create draft**.
 2. In **Review**, select **“online booking”** to highlight the exact words in the original message.
-3. In **Questions**, choose **Add reply** on the booking question and paste the answer below.
+3. In **Questions**, edit and copy the questions to share with your client. They answer in your usual chat or email. For this example, choose **Paste client’s reply** under the booking question and use the answer below.
 
    > Collect a name, phone number and preferred date. We’ll call to confirm.
 
-4. Choose **Preview changes**. Try **Reject** first, then repeat and **Accept**. Compare the **Brief** and **Checklist** tabs.
+4. Choose **Review client’s reply**. Try **Reject** first, then repeat and **Update brief and checklist**. Compare the **Brief** and **Checklist** tabs.
 
 | Decision | Before the reply | After acceptance |
 |---|---|---|
@@ -107,7 +107,7 @@ Edit the subject and message, replace `[Your name]`, then choose an action.
 | “We may add payments later” | Keep payments outside confirmed launch scope. |
 | “Not sure yet, let me check” | Block acceptance and leave the question open. |
 
-The English rules can miss complex clauses, conflicting instructions or hedged replies. They do not validate calendar dates or infer a missing year. Check each quote and split multi-topic replies before accepting them. Acceptance copies the reply verbatim into the selected field in both outputs.
+The English rules can miss complex clauses, conflicting instructions or hedged replies. They do not validate calendar dates or infer a missing year. Check each quote and split multi-topic replies before accepting them. The preview shows the original reply and the proposed update. For some approval replies, the rules separate the approver from the checks and may suggest a spelling correction. Other replies stay verbatim. Check the proposal before accepting it. Only the selected field changes in the brief and checklist.
 
 </details>
 
@@ -141,6 +141,6 @@ Open the local URL printed by Vite.
 | [style.css](./style.css) | Responsive layout and styling |
 | [tests.mjs](./tests.mjs) | Regression tests and simulated user journeys |
 
-Vite serves and bundles the app. Lucide supplies the icons. The rules run in the browser without an AI service. Tests use Node, tsx and jsdom with a simulated clipboard. They do not verify visual layout, system clipboard permissions or native email apps.
+Vite serves and bundles the app. Lucide supplies the icons. The rules run in the browser without an AI service. Tests use Node, tsx and jsdom with a simulated clipboard. They do not verify visual layout or system clipboard permissions.
 
 Codex assisted with implementation, illustration, documentation and automated tests.

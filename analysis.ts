@@ -812,11 +812,40 @@ export function replyIssue(reply: string) {
     return "The client hasn’t given a definite answer yet. This question stays open. Enter a confirmed decision to preview changes.";
   return "";
 }
+// Use the same proposal for the review screen and the two saved outputs.
+// Keep the original client wording in item.reply, including spelling mistakes.
+export function proposeReply(item: Item, reply: string) {
+  if (item.label === "Approval") {
+    const match = reply
+      .trim()
+      .match(
+        /^([^,.;!?\n]{1,60}?)(?:\s+will\s+(?:approve|sign off))?\s*(?:[,.;]\s*|\s+and\s+)(?:they|he|she)(?:['’]ll| will)?\s+(?:check|verify|review|inspect)\s+([^.!?\n]+)\.?$/i,
+      );
+    if (match && !/\b(?:not|or|if|unless|won['’]t|might)\b/i.test(reply)) {
+      const person = match[1].trim().replace(/\bmanagr\b/i, "manager");
+      const criteria = match[2].trim();
+      if (person && criteria) {
+        const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1);
+        const fields = [
+          { name: "Approved by", value: capitalize(person) },
+          { name: "Approval criteria", value: capitalize(criteria) },
+        ];
+        return {
+          fields,
+          text: fields.map((f) => f.name + ": " + f.value).join("\n"),
+        };
+      }
+    }
+  }
+  return { fields: [{ name: item.label, value: reply }], text: reply };
+}
+
 export function accept(items: Item[], index: number, reply: string) {
   if (!items[index]?.question || replyIssue(reply)) return items;
+  const { text } = proposeReply(items[index], reply);
   return items.map((item, i) =>
     i === index
-      ? { ...item, reply, brief: reply, task: reply, question: "" }
+      ? { ...item, reply, brief: text, task: text, question: "" }
       : item,
   );
 }
