@@ -24,11 +24,9 @@ header {
 }
 nav,
 nav strong,
-nav small,
 button,
 h2,
 .row,
-.actions span,
 .steps > div,
 .tabs,
 .line {
@@ -59,16 +57,6 @@ nav strong {
 .logo svg {
   width: 24px;
   height: 24px;
-}
-nav small {
-  color: var(--muted);
-  font-weight: 500;
-}
-i {
-  background: #558664;
-  border-radius: 50%;
-  width: 7px;
-  height: 7px;
 }
 button {
   border: none;
@@ -219,17 +207,21 @@ textarea {
   field-sizing: fixed;
 }
 .box .row,
-.actions span,
-.link,
-footer {
+.link {
   font-size: 13px;
   color: var(--muted);
 }
 .box button {
   font-weight: 500;
 }
-.actions span svg {
-  width: 15px;
+.row.actions {
+  justify-content: flex-end;
+}
+#samples:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
 }
 .primary {
   background: #df481c;
@@ -275,11 +267,6 @@ footer {
 .steps p {
   font-size: 13px;
   margin: 4px 0 0;
-}
-footer {
-  text-align: center;
-  padding: 20px;
-  border-top: 1px solid var(--line);
 }
 .workspace {
   width: min(1080px, 94%);
@@ -417,7 +404,6 @@ input {
   nav {
     padding: 14px 4%;
   }
-  nav small,
   .wide {
     display: none;
   }
@@ -437,10 +423,6 @@ input {
   }
   .tabs button {
     font-size: 13px;
-  }
-  .actions span {
-    font-size: 12px;
-    max-width: 120px;
   }
   .primary {
     padding: 14px;
@@ -479,4 +461,57 @@ input {
 }
 .g3 {
   color: #995125;
+}
+
+dialog.email {
+  width: min(640px, 94%);
+  max-width: none;
+  max-height: 90dvh;
+  overflow: auto;
+}
+.email p {
+  font-size: 14px;
+}
+.email label {
+  display: block;
+  font-weight: 600;
+}
+.email input,
+.email textarea {
+  font-weight: 400;
+  font-size: 16px;
+}
+.email input {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 9px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font-family: inherit;
+}
+.email textarea {
+  field-sizing: fixed;
+  height: clamp(180px, 38dvh, 420px);
+}
+.email-actions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.email-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  font-weight: 600;
+}
+@media (max-width: 500px) {
+  dialog.email {
+    padding: 16px;
+  }
+  .email-actions > * {
+    width: 100%;
+    justify-content: center;
+  }
 }
