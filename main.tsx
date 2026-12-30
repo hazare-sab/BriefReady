@@ -178,11 +178,11 @@ function App() {
           <strong>
             <svg className="logo" viewBox="0 0 40 40" aria-hidden="true">
               <g strokeLinejoin="round" strokeWidth="2">
-                <path fill="#27312e" stroke="#27312e" d="M13 17 12 34 23 26 36 4Z" />
-                <path fill="#ff8855" stroke="#ff8855" d="M2 13 37 3 14 19Z" />
+                <path fill="#292621" stroke="#292621" d="M13 17 12 34 23 26 36 4Z" />
+                <path fill="#c56333" stroke="#c56333" d="M2 13 37 3 14 19Z" />
                 <path fill="currentColor" stroke="currentColor" d="M17 22 37 3 29 36Z" />
               </g>
-              <path fill="#ffd1ad" d="M14 18 37 3 17 22 12 34Z" />
+              <path fill="#f6c7a3" d="M14 18 37 3 17 22 12 34Z" />
             </svg>
             BriefReady
           </strong>
@@ -629,7 +629,7 @@ function Workspace({
             </>
           ) : (
             <>
-              <div className="row">
+              <div className="row panel-tools">
                 <h2>
                   {tab === 1
                     ? "Questions for your client"
@@ -637,6 +637,7 @@ function Workspace({
                       ? "Project brief"
                       : "Deliverables checklist"}
                 </h2>
+                {tab === 1 && <ClientEmail items={items} />}
                 <CopyButton key={value} value={value} />
               </div>
               {tab !== 1 && (
@@ -645,7 +646,6 @@ function Workspace({
                   confirmed.
                 </p>
               )}
-              {tab === 1 && <ClientEmail items={items} />}
               {tab === 1 && remaining.length > 5 && (
                 <button className="link" onClick={() => expand(!expanded)}>
                   {expanded
@@ -658,7 +658,7 @@ function Workspace({
               {items.map((v, i) =>
                 tab === 1 ? (
                   open.includes(v) && (
-                    <div className="detail" key={i}>
+                    <div className="detail question" key={i}>
                       <b>
                         {open.indexOf(v) + 1}. {v.label}
                       </b>
