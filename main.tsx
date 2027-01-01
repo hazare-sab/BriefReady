@@ -174,34 +174,37 @@ async function extractItems(text: string): Promise<Item[]> {
   return body.items;
 }
 
+const conflictSample =
+  "Build a salon website. Call to confirm every booking. Bookings must be confirmed instantly. Launch June 3. Launch June 7.";
 // The reply from the Round 1 plan, used by the guided demo.
 const demoReply =
   "Just add a form for a name, phone number and preferred date. We’ll call to confirm each booking.";
 const tour = [
   {
     title: "Check the facts",
-    text: "The project and photos are confirmed. “Online booking” is highlighted in the original because it could mean several different jobs, so it stays out of the brief.",
+    text: "The website and photos are clear. “Online booking” isn’t, because it could mean several different jobs. So it’s highlighted, and kept out of the brief.",
     next: "See the questions",
   },
   {
     title: "Ask what changes the quote",
-    text: "Booking comes first because the answer changes the work most. You can edit these questions and send them to your client.",
+    text: "Booking comes first because its answer changes the work most. Edit the questions however you like, then send them to your client.",
     next: "Add the client’s reply",
   },
   {
     title: "Check the reply",
-    text: "The client only wants a form. Nothing changes until you accept this update.",
+    text: "It turns out the client only wants a form. Nothing changes until you accept.",
     next: "Accept the reply",
   },
   {
     title: "See what one reply changed",
-    text: "Only the booking line changed, and one follow-up question was added. You can now plan for a form, not a live calendar.",
+    text: "Only the booking line changed, and there’s one new question about who gets the forms. You can plan for a form, not a live calendar.",
     next: "Try your own request",
   },
 ];
 
 function App() {
   const [demo, setDemo] = useState(false);
+  const [demoStep, setDemoStep] = useState(0);
   const [text, setText] = useState("");
   const [showSamples, setShowSamples] = useState(false);
   const [draft, setDraft] = useState<Item[] | null>(null);
@@ -224,6 +227,12 @@ function App() {
     report("");
     setDraft(items);
     window.scrollTo(0, 0);
+  }
+  function startDemo(at: number) {
+    setText(sample);
+    setDemoStep(at);
+    setDemo(true);
+    open(analyze(sample));
   }
   function createWithRules() {
     setFailed(false);
@@ -301,21 +310,29 @@ function App() {
       </header>
       <dialog ref={help}>
         <h2>How it works</h2>
+        <ol>
+          <li>
+            <b>Paste what your client wrote.</b> Messy is fine.
+          </li>
+          <li>
+            <b>Check what BriefReady found.</b> Click a quote to see it in the
+            original message.
+          </li>
+          <li>
+            <b>Send the questions.</b> Edit them, then copy them into your chat
+            or email. BriefReady never contacts your client.
+          </li>
+          <li>
+            <b>Paste each answer back.</b> Only that line of the brief changes.
+          </li>
+        </ol>
         <p>
-          Paste a request. By default, English rules in this browser look for
-          project types, dates and ambiguous wording, and nothing is sent
-          anywhere. If you turn on AI reading, the message goes to the AI
-          service named beside the checkbox, and every suggestion waits for your
-          approval. Both can miss details or misread context.
+          The built-in rules run on your device. If you choose AI, your text
+          goes to the service named beside the checkbox, and you approve each
+          suggestion yourself. Either one can get things wrong, so read the
+          quotes before you quote a price.
         </p>
-        <p>
-          Check the quotes against the original, then edit your questions, brief
-          and checklist. Send the questions to your client outside BriefReady.
-          When they respond, paste each answer under its question.
-        </p>
-        <p>
-          Copy your work before refreshing. Drafts stay in this browser session.
-        </p>
+        <p>Nothing is saved. Copy your brief before you close the page.</p>
         <button className="primary" onClick={() => help.current?.close()}>
           Got it
         </button>
@@ -340,6 +357,7 @@ function App() {
       {draft ? (
         <Workspace
           demo={demo}
+          startAt={demo ? demoStep : 0}
           finish={() => {
             setDraft(null);
             setDemo(false);
@@ -361,14 +379,7 @@ function App() {
         />
       ) : (
         <main className="start">
-          <Hero
-            demo={() => {
-              setText(sample);
-              setDemo(true);
-              open(analyze(sample));
-            }}
-            paste={() => void pasteRequest()}
-          />
+          <Hero demo={() => startDemo(0)} paste={() => void pasteRequest()} />
           <section className="card entry mx-auto mt-10 w-[min(890px,91%)]">
             <div className="row">
               <h2>
@@ -443,9 +454,7 @@ function App() {
               </div>
             </div>
             {!notice && (
-              <p className="text-sm">
-                Uses built-in rules in this browser. Nothing is sent anywhere.
-              </p>
+              <p className="text-sm">Your message stays on this device.</p>
             )}
             {notice && (
               <div className="consent">
@@ -505,7 +514,15 @@ function App() {
               </button>
             </div>
           </section>
-          <Story openTests={openTests} />
+          <Story
+            openTests={openTests}
+            scope={() => startDemo(1)}
+            reply={() => startDemo(2)}
+            conflict={() => {
+              setText(conflictSample);
+              open(analyze(conflictSample));
+            }}
+          />
         </main>
       )}
     </>
@@ -544,8 +561,8 @@ function ReplyReview({
       {changed && (
         <details>
           <summary>See the text this will replace</summary>
-          <p>Current brief — {item.brief || pending}</p>
-          <p>Current checklist — {item.task || pending}</p>
+          <p>Current brief: {item.brief || pending}</p>
+          <p>Current checklist: {item.task || pending}</p>
         </details>
       )}
       <h3>Proposed update</h3>
@@ -576,17 +593,20 @@ function Workspace({
   initial,
   back,
   demo,
+  startAt,
   finish,
 }: {
   original: string;
   initial: Item[];
   back: () => void;
   demo: boolean;
+  startAt: number;
   finish: () => void;
 }) {
   const [items, set] = useState(initial);
-  const [tab, show] = useState(0);
-  const [step, setStep] = useState(0);
+  // The home page can open the demo at the step that shows one improvement.
+  const [tab, show] = useState(startAt ? 1 : 0);
+  const [step, setStep] = useState(startAt);
   const [change, setChange] = useState<{
     label: string;
     before: string;
@@ -595,9 +615,11 @@ function Workspace({
     added?: string;
   } | null>(null);
   const [quote, highlight] = useState(demo ? "online booking" : "");
-  const [active, select] = useState(-1);
-  const [reply, write] = useState("");
-  const [preview, view] = useState(false);
+  const [active, select] = useState(() =>
+    startAt === 2 ? initial.findIndex((i) => i.label === "Booking") : -1,
+  );
+  const [reply, write] = useState(startAt === 2 ? demoReply : "");
+  const [preview, view] = useState(startAt === 2);
   const issue = preview ? replyIssue(reply) : "";
   const [notice, notify] = useState("");
   const [checked, tick] = useState<number[]>([]);
@@ -719,11 +741,7 @@ function Workspace({
                 ))
               : original}
           </blockquote>
-          <p>
-            BriefReady can miss or misread details. Check the original wording,
-            especially items marked Needs review. Select text here to add a
-            quote.
-          </p>
+          <p>Something missing? Select it here and choose Add quote.</p>
           {editor ? (
             <EvidenceForm
               key={editor.index}
@@ -819,6 +837,11 @@ function Workspace({
                       {group.map((v) => (
                         <div className="detail" key={items.indexOf(v)}>
                           <b>{v.label}</b>{" "}
+                          {v.conflictQuotes && v.question && (
+                            <small className="conflict">
+                              The client said two different things
+                            </small>
+                          )}
                           {v.reply ? (
                             <blockquote>Client reply · {v.reply}</blockquote>
                           ) : (
@@ -891,9 +914,9 @@ function Workspace({
                               onClick={() => {
                                 update(items.indexOf(v), {
                                   question:
-                                    "Can you confirm this detail — " +
+                                    "Can you confirm this: “" +
                                     (v.reply || v.sources[0]) +
-                                    "?",
+                                    "”?",
                                   brief: pending,
                                   task: pending,
                                   reply: undefined,

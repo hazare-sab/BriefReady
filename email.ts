@@ -10,9 +10,9 @@ function subjectFor(items: readonly Item[]) {
     confirmed.find((i) => i.label === "Project") ??
     confirmed.find((i) => ["Work", "Scope", "Feature"].includes(i.label));
   const name = project?.brief.trim().replace(/\s+/g, " ");
-  if (!name) return "Questions about the project scope";
+  if (!name) return "Questions about your project";
   return (
-    "Scope questions — " +
+    "Project questions: " +
     (name.length > 70 ? name.slice(0, 67).trimEnd() + "…" : name)
   );
 }

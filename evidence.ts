@@ -1,6 +1,6 @@
 // These rules describe the wording of a commitment, independent of the deliverable.
 export const directive =
-  /^(?:please\s+)?(?:(?:we|i) (?:need|want|require|would like)|(?:we|i)['’]d like|build|create|design|make|develop|deliver|produce|prepare|organize|organise|plan|write|edit|translate|print|arrange|install|provide|supply|fabricate|record|conduct|assemble|repair|restore|coordinate|run|host|set up)\s+\S/i;
+  /^(?:please\s+)?(?:(?:(?:we|i) )?(?:need|want|require|would like)|(?:we|i)['’]d like|(?:(?:we|i)(?:['’]re|['’]m| are| am) )?looking for|build|create|design|make|develop|deliver|produce|prepare|organize|organise|plan|write|edit|translate|print|arrange|install|provide|supply|fabricate|record|conduct|assemble|repair|restore|coordinate|run|host|set up)\s+\S/i;
 export const exclusion =
   /\b(?:exclude[ds]?|excluding|out of scope|without|omit|never|not|no|mustn['’]t|don['’]t|won['’]t|isn['’]t|cannot|can['’]t|avoid)\b/i;
 export const tentative =
@@ -71,13 +71,15 @@ export function hasRemainder(phrase: string, sources: string[]) {
   if (!matches.length) return true;
   let rest = phrase;
   for (const quote of matches) rest = rest.replaceAll(quote, " ");
-  if (/^everything\s+(?:(?:must|should|will) be|is) ready\s+by\b/i.test(phrase)) {
+  if (
+    /^everything\s+(?:(?:must|should|will) be|is) ready\s+by\b/i.test(phrase)
+  ) {
     rest = rest.replace(/^everything\b/i, " ");
   }
   return !!rest
     .replace(/\b(?:where|so|lets?)\s+[\w-]+\s*(?:can|must|should)?\b/gi, " ")
     .replace(
-      /\b(?:we|i|it|this|that|the|a|an|our|to|is|be|for|from|in|at|on|with|and|or|by|before|ideally|preferably|where|which|can|should|must|lets?|make|look|feel|need|want|please|build|create|design|develop|launch|deadline|due|ready|public|deliver|go live)\b/gi,
+      /\b(?:we|i|it|this|that|something|the|a|an|our|to|is|be|for|from|in|at|on|with|and|or|by|before|ideally|preferably|where|which|can|should|must|lets?|make|look|feel|need|want|please|build|create|design|develop|launch|deadline|due|ready|public|deliver|go live)\b/gi,
       " ",
     )
     .match(/[\p{L}\p{N}]/u);

@@ -18,7 +18,17 @@ const plain = (s: string) =>
 export function locate(text: string, quote: string) {
   const wanted = plain(quote.trim());
   const at = wanted ? plain(text).indexOf(wanted) : -1;
-  return at < 0 ? "" : text.slice(at, at + wanted.length);
+  if (at >= 0) return text.slice(at, at + wanted.length);
+  // A model may skip words (“Build a website” from “Build a modern website”).
+  // Quote the client's whole sentence when it holds the same words in order.
+  const parts = words(quote);
+  if (parts.length < 2) return "";
+  for (const [sentence] of text.matchAll(/(?:[^.!?\n]|\.(?=\d))+[.!?]*/g)) {
+    let next = 0;
+    for (const word of words(sentence)) if (word === parts[next]) next++;
+    if (next === parts.length) return sentence.trim();
+  }
+  return "";
 }
 
 function sentencesAround(text: string, quote: string) {
@@ -42,7 +52,8 @@ const filler = new Set(
     " ",
   ),
 );
-const words = (s: string) => plain(s).match(/[\p{L}\p{N}']+/gu) ?? [];
+const words = (s: string) =>
+  (plain(s).match(/[\p{L}\p{N}']+/gu) ?? []).map((w) => w.replace(/'s$/, ""));
 
 /** Why a claim cannot be offered for approval yet, or "" when its quote supports it. */
 export function problem(text: string, claim: string, quote: string) {
@@ -95,7 +106,11 @@ const ruleField = (label: string): Field | undefined =>
         ? "approval"
         : /^Booking/.test(label)
           ? "booking"
-          : undefined;
+          : label === "Content"
+            ? "materials"
+            : label === "Features"
+              ? "feature"
+              : undefined;
 const overlaps = (a: string, b: string) =>
   plain(a).includes(plain(b)) || plain(b).includes(plain(a));
 
@@ -201,8 +216,7 @@ export function verify(text: string, result: Extraction): Item[] {
         {
           label: c.label,
           sources: quote ? [quote] : [],
-          question:
-            "Can you confirm this detail — “" + (quote || c.claim) + "”?",
+          question: "Can you confirm this: “" + (quote || c.claim) + "”?",
           why: reason,
           review: true,
         },
@@ -286,6 +300,16 @@ export function verify(text: string, result: Extraction): Item[] {
         )[field] ?? 3,
         field,
       );
+  }
+  // Use the same short names whether the rules or the model raised a decision.
+  for (const r of ranked) {
+    const same = rules.find(
+      (i) =>
+        r.item.question &&
+        ["deadline", "pages", "approval"].includes(r.field ?? "") &&
+        ruleField(i.label) === r.field,
+    );
+    if (same) r.item.label = same.label;
   }
   return ranked.sort((a, b) => a.rank - b.rank).map((r) => r.item);
 }

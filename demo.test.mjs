@@ -9,6 +9,7 @@ test("the guided demo and the live tests work without a server or API key", asyn
     window,
     document: window.document,
     IS_REACT_ACT_ENVIRONMENT: true,
+    confirm: () => true,
     fetch: async () => {
       throw new Error("offline");
     },
@@ -63,6 +64,19 @@ test("the guided demo and the live tests work without a server or API key", asyn
   assert.match(body(), /Form recipient/);
   await click("Try your own request");
   assert.equal(document.querySelector("#request").value, "");
+  // Each named improvement opens from the home page.
+  await click("See a contradiction");
+  assert.equal(document.querySelectorAll(".conflict").length, 2);
+  await click("Edit request");
+  await click("See a reply come in");
+  assert.match(
+    document.querySelector(".reply-review").textContent,
+    /Just add a form/,
+  );
+  await click("Exit demo");
+  await click("See the booking question");
+  assert.match(body(), /What each answer means for the quote/);
+  await click("Exit demo");
   await click("Tests");
   assert.match(
     document.querySelector(".test-summary").textContent,

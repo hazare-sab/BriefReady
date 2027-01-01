@@ -347,7 +347,14 @@ test("bakery review separates quoted features, style and missing decisions", () 
   );
   assert.deepEqual(
     open.filter((i) => !i.sources.length).map((i) => i.label),
-    ["Order process", "Fulfilment", "Payment", "Pages", "Approval"],
+    [
+      "Order process",
+      "Fulfilment",
+      "Payment",
+      "Pages",
+      "Content",
+      "Approval",
+    ],
   );
   for (const item of open) {
     assert.equal(item.brief, pending);
@@ -366,7 +373,7 @@ test("specific order decisions suppress only matching questions", () => {
   assert.ok(!missing("Customers pay online.").includes("Payment"));
   assert.ok(missing("Customers pay online.").includes("Order process"));
   const details = "Use checkout with payment on pickup.";
-  assert.deepEqual(missing(details), ["Launch date", "Pages", "Approval"]);
+  assert.deepEqual(missing(details), ["Launch date", "Pages", "Content", "Approval"]);
   assert.ok(
     analyze(base + details).some(
       (i) => i.task === "Use checkout with payment on pickup",
@@ -821,7 +828,7 @@ test("tentative dates, future work and deferrals cannot enter the confirmed brie
 });
 
 const completeRequest =
-  "Build a website. Launch July 1. Pages: Home and Contact. Jane will approve the site.";
+  "Build a website where visitors can read our news. We’ll supply the text. Launch July 1. Pages: Home and Contact. Jane will approve the site.";
 test("email uses the current project name and all open questions, including those below five", () => {
   const items = analyze(clinic);
   const snapshot = structuredClone(items);
@@ -941,7 +948,23 @@ test("workshop email skips the confirmed readiness deadline", () => {
   const email = draftEmail(analyze(
     project + ". We’ll supply the cameras. Budget: $900. Everything must be ready by 15 May.",
   ));
-  assert.equal(email.subject, "Scope questions — " + project);
+  assert.equal(email.subject, "Project questions: " + project);
   assert.match(email.body, /Who will approve/);
   assert.doesNotMatch(email.body, /15 May/);
+});
+
+test("a deadline named by an event asks for the date, once", () => {
+  const items = analyze(
+    "Hi, can you make a website for my bakery? Something modern. People should be able to order cakes. I need it before Diwali, and we may add delivery later.",
+  );
+  const launch = items.filter((i) => i.label === "Launch date");
+  assert.equal(launch.length, 1);
+  assert.deepEqual(launch[0].sources, ["before Diwali"]);
+  assert.match(launch[0].question, /exact date/);
+  assert.ok(!items.some((i) => i.label === "Work"));
+  // “Something modern” is one vague requirement, not two questions.
+  assert.equal(items.filter((i) => /modern/i.test(i.question)).length, 1);
+  // “by” can name a method, which is not a deadline.
+  const method = analyze("We need a website. We need it by email.");
+  assert.deepEqual(method.find((i) => i.label === "Launch date").sources, []);
 });
