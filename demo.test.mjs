@@ -27,25 +27,6 @@ test("the guided demo and the live tests work without a server or API key", asyn
     assert.ok(button, label);
     await act(async () => button.click());
   };
-  // Paste a request: blocked, allowed, then never over existing text.
-  let clipboard = async () => {
-    throw new Error("blocked");
-  };
-  Object.defineProperty(navigator, "clipboard", {
-    value: { readText: () => clipboard() },
-  });
-  const request = () => document.querySelector("#request").value;
-  await click("Paste a request");
-  assert.equal(document.activeElement.id, "request");
-  assert.match(body(), /Paste your client’s message in the box/);
-  clipboard = async () => " Build a candle shop website. ";
-  await click("Paste a request");
-  assert.equal(request(), "Build a candle shop website.");
-  assert.match(body(), /Pasted\. Check the text/);
-  clipboard = async () => "Something else";
-  await click("Paste a request");
-  assert.equal(request(), "Build a candle shop website.");
-  await click("Clear");
   await click("Start the guided demo");
   assert.match(body(), /Not ready to quote yet/);
   assert.equal(document.querySelector("mark").textContent, "online booking");

@@ -85,7 +85,7 @@ Anyone can run rows two and three from **Tests** on the site. We wrote the 12 re
 - For "Build a modern website quickly", a correct AI answer was held back because the AI skipped a word in its quote. We now show the client's whole sentence.
 - That same example didn't ask who provides the content or what the site should do. It now asks both.
 - "Can you build…" and "Need an app…" weren't read as requests by the rules. Now they are.
-- **Paste a request** only moved the cursor. It now pastes.
+- **Paste a request** only moved the cursor. We removed it, because the message box is just below.
 - "I need it before Diwali" was ignored as a deadline. We now ask for the exact date.
 
 **User testing:** not done with people yet. Claude Code walked through the same script in a browser and found two faults, which we fixed. The [script, empty results sheet and AI walkthrough](./user-testing.md) are in one place.

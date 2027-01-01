@@ -13,7 +13,7 @@ import { verify } from "./verify.ts";
 
 const wrap = "mx-auto w-[min(1120px,91%)]";
 
-export function Hero({ demo, paste }: { demo: () => void; paste: () => void }) {
+export function Hero({ demo }: { demo: () => void }) {
   return (
     <section className="hero bg-pine text-white">
       <div
@@ -24,8 +24,8 @@ export function Hero({ demo, paste }: { demo: () => void; paste: () => void }) {
             Know what you’re building before you quote.
           </h1>
           <p className="mt-5 mb-0 max-w-[52ch] text-lg text-mint">
-            Client messages leave things out. Paste one in and BriefReady shows
-            what’s clear, what isn’t, and what to ask before you name a price.
+            Paste a client message to separate confirmed work, conflicts, and
+            open questions.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button
@@ -35,15 +35,9 @@ export function Hero({ demo, paste }: { demo: () => void; paste: () => void }) {
               <Play />
               Start the guided demo
             </button>
-            <button
-              className="min-h-12 rounded-lg border border-solid border-mint px-5 text-base enabled:hover:bg-white/10 enabled:hover:text-white"
-              onClick={paste}
-            >
-              Paste a request
-            </button>
           </div>
           <p className="mt-4 mb-0 text-sm text-mint">
-            Takes about a minute. No sign-up.
+            Uses a sample repair request. No account needed.
           </p>
         </div>
         <figure className="m-0 overflow-hidden rounded-xl">
@@ -113,19 +107,19 @@ export function Story({
 }) {
   const improvements = [
     {
-      name: "Shows why a question matters",
+      name: "Order questions by scope risk",
       text: "Booking comes first because a live calendar is a different job from a callback form. You see what each answer would mean before you send the question.",
       action: "See the booking question",
       run: scope,
     },
     {
-      name: "Catches contradictions",
+      name: "Hold conflicting quotes out",
       text: "“Call to confirm” and “confirm instantly” can’t both be right. You get one question with both quotes, and neither goes into the brief.",
       action: "See a contradiction",
       run: conflict,
     },
     {
-      name: "Changes one thing at a time",
+      name: "Patch one line per reply",
       text: "Paste your client’s reply and check the update first. Accept it and only that line changes. Everything else stays put.",
       action: "See a reply come in",
       run: reply,
@@ -166,11 +160,11 @@ export function Story({
       <section className="bg-mist">
         <div className={`${wrap} py-14`}>
           <h2 className="text-[clamp(26px,3.4vw,36px)]">
-            Three things a plain summary won’t do
+            What a plain summary misses
           </h2>
           <div className="mt-8 grid gap-10 md:grid-cols-3">
             {improvements.map((item) => (
-              <div key={item.name} className="flex flex-col items-start">
+              <div key={item.name} className="flex h-full flex-col items-start">
                 <h3 className="m-0 text-xl text-leaf">{item.name}</h3>
                 <p className="mt-3 mb-5">{item.text}</p>
                 <button className="soft mt-auto" onClick={item.run}>
@@ -179,29 +173,31 @@ export function Story({
               </div>
             ))}
           </div>
+          <div className="mt-10 border-0 border-t border-solid border-leaf/30 pt-8">
+            <h3 className="m-0 text-xl text-pine">
+              “We may add online payments later.”
+            </h3>
+            <p className="mt-3 max-w-[68ch]">
+              Search that sentence and you’ll find “online payments”. Put it on
+              the launch checklist and you’ve promised work nobody asked for.
+              BriefReady reads the whole sentence, so “may” and “later” keep it
+              out. We wrote 12 tricky requests to check that it does.
+            </p>
+            <button className="primary mt-3" onClick={openTests}>
+              Run the 12 tests <ArrowRight />
+            </button>
+          </div>
         </div>
-      </section>
-      <section className={`${wrap} py-14`}>
-        <h2 className="text-[clamp(26px,3.4vw,36px)]">
-          “We may add online payments later.”
-        </h2>
-        <p className="mt-3 max-w-[68ch]">
-          Search that sentence and you’ll find “online payments”. Put it on the
-          launch checklist and you’ve promised work nobody asked for. BriefReady
-          reads the whole sentence, so “may” and “later” keep it out. We wrote
-          12 tricky requests to check that it does.
-        </p>
-        <button className="primary mt-3" onClick={openTests}>
-          Run the 12 tests <ArrowRight />
-        </button>
       </section>
       <footer className="bg-pine text-white">
         <div
-          className={`${wrap} flex flex-wrap justify-between gap-x-10 gap-y-3 py-8 text-sm`}
+          className={`${wrap} flex flex-wrap items-baseline justify-between gap-x-10 gap-y-3 py-8 text-sm`}
         >
-          <span>Code of Duty Hackathon</span>
-          <span>Hazare Sab, Product &amp; Experience Lead</span>
-          <span>Akash DD, Intelligence &amp; Quality Lead</span>
+          <span>
+            BriefReady · Hazare Sab (Product &amp; Experience) · Akash DD
+            (Intelligence &amp; Quality)
+          </span>
+          <span className="text-[13px] text-mint">Built for Code of Duty</span>
         </div>
       </footer>
     </>

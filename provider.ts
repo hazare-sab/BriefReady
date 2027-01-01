@@ -31,7 +31,7 @@ export function chooseProvider(
         terms:
           env.GEMINI_PAID === "true"
             ? "Google does not use it to improve its products, and logs it for a limited time to detect misuse."
-            : "This site uses the free plan: Google may use the text to improve its products, and human reviewers may read it. Do not send confidential or personal information.",
+            : "On this site’s free plan, Google may use it to improve its products, and human reviewers may read it.",
         link: "https://ai.google.dev/gemini-api/terms",
       },
     };
