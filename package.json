@@ -3,22 +3,40 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "node --env-file-if-exists=.env --import tsx server.ts",
     "build": "tsc --noEmit && vite build",
-    "test": "node --import tsx --test tests.mjs"
+    "start": "NODE_ENV=production node --env-file-if-exists=.env --import tsx server.ts",
+    "test": "node --import tsx --test --test-timeout=30000 tests.mjs server.test.mjs ai.test.mjs demo.test.mjs",
+    "eval": "node --env-file-if-exists=.env --import tsx eval.ts"
   },
   "dependencies": {
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fontsource-variable/dm-sans": "^6.0.2",
+    "@fontsource/merriweather": "^6.0.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.4",
+    "fastify": "^5.12.10",
     "lucide-react": "^1.24.0",
+    "openai": "^7.83.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.18",
     "typescript": "^5.9.3",
-    "vite": "^5.4.21"
+    "vite": "^8.4.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "jsdom": "^26.1.0",
-    "prettier": "^3.10.3",
-    "tsx": "^4.23.17"
+    "jsdom": "~29.1.1",
+    "prettier": "^3.10.3"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "overrides": {
+    "glob": "^15.0.21"
   }
 }

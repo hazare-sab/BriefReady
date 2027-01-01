@@ -22,9 +22,12 @@ export type Item = {
   review?: boolean;
   conflictQuotes?: string[];
   missingPrompt?: string;
+  // An AI suggestion waiting for the freelancer. It is not a confirmed fact,
+  // so brief and task stay pending until it is approved.
+  proposed?: string;
 };
 // Extract spans directly from the input. Never reconstruct an implied verb or object.
-const vague =
+export const vague =
   /\b(?:simple|modern|user[- ]friendly|fast|nice|clean|professional|easy to use|real[- ]time)\b/gi;
 const ordering =
   /\b(?:place|submit|take|accept|receive)\b[^,.;!?]*\borders?\b|\b(?:order (?!history|status|tracking|management|form|process)\w+|online ordering|ordering system|order form|online orders)\b/i;
@@ -32,6 +35,10 @@ const action =
   /^(?:see|show|view|browse|place|order|track|export|import|download|upload|filter|sort|search|share|save|sign|log|register|create|edit|manage|delete|send|receive|compare|display|add|pay|accept|submit|book|schedule|cancel|request|generate|print|invite|update|select|choose|sync|monitor|set|scan|purchase|buy|sell|collect|support|allow|include|integrate|list|read|write|access|join|watch|listen|rate|review|follow|post|message|chat|record|attach|customize)\b/i;
 const orderDetail =
   /\b(?:check[ -]?out|pick[ -]?up|delivery|shipping|pay(?:ment)?s?|paid|cash on collection|collection only|form submission|request form|order form)\b/i;
+
+// Asking for booking alone does not say how a booking works.
+const bareBooking =
+  /^(?:(?:have|has|include|offer|support|add|need|provide) )?(?:an? )?(?:(?:online|appointment) )?(?:booking|reservation)s?(?: (?:system|feature|option))?$/i;
 
 function extractFeatures(sentence: string, title?: string) {
   const raw = sentence.trim().replace(/[.!?]$/, "");
@@ -74,8 +81,7 @@ function extractFeatures(sentence: string, title?: string) {
       /^(?:look|feel|be|seem|launch|go live|ready|finish|deliver)\b/i.test(span)
     )
       continue;
-    if (/^(?:(?:online|appointment) )?(?:booking|reservation)s?$/i.test(span))
-      continue;
+    if (bareBooking.test(span)) continue;
     if (
       /^(?:call to confirm|confirm instantly|instant confirmation|automatically confirm)/i.test(
         span,
@@ -93,7 +99,7 @@ const responsibility =
   /^(?:we|i|(?:our|the|client['’]s) [\w -]{1,40}|client)(?:['’]ll| will| shall| agree to| is responsible for)? (?:sends?|suppl(?:y|ies)|provides?|shares?|delivers?|prepares?|writes?|submits?|uploads?|furnishes?|hand(?:s)? over|providing|supplying)\b/i;
 const roleRequirement =
   /^([\w'-]+(?: [\w'-]+){0,3}) (?:must|should|shall|can|needs?|requires?|will be able to)\s+/i;
-const datePattern =
+export const datePattern =
   /\b(?:\d{4}-\d\d-\d\d|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}(?:,? \d{4})?|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{4})?)\b/gi;
 const phasePattern =
   /\b(?:(?:project )?kick[- ]?off|pilot|alpha|beta|prototype|mockups?|demo|first draft|draft|review|testing|(?:final )?handoff|phase \w+|(?:public |final |soft |internal )?(?:launch|rollout|release|delivery)|go live|deadline|due|deliver|finish|ready)\b/i;
@@ -205,7 +211,7 @@ function clauses(text: string) {
 const deferredDecision =
   /\b(?:let me|let us|(?:i|we)(?:['’]ll| will| need to| have to| must)|need to) (?:first )?(?:check(?! availability| the calendar| each booking)|ask|discuss|consult|find out|think|decide|get back|circle back|follow up)\b|^(?:maybe|perhaps|possibly|later|pending|not yet|will confirm|will check|we['’]ll see)\b/i;
 
-function isOpen(s: string) {
+export function isOpen(s: string) {
   // Ignore month names inside dates when testing modality ("15 May" vs "may add").
   // A tentative verb elsewhere in the sentence still applies.
   const dates = s.match(datePattern) ?? [];
@@ -508,6 +514,7 @@ export function analyze(text: string) {
     const extracted = extractFeatures(s, title);
     if (
       !extracted.length &&
+      !bareBooking.test(phrase) &&
       !phrase.match(vague) &&
       !phrase.match(phasePattern) &&
       (!title || !phrase.includes(title)) &&
@@ -790,6 +797,18 @@ export function analyze(text: string) {
   }
   return items.sort((a, b) => priority(a) - priority(b));
 }
+export function approve(items: Item[], index: number) {
+  return items.map((item, i) =>
+    i === index && item.proposed
+      ? {
+          ...item,
+          brief: item.proposed,
+          task: item.proposed,
+          proposed: undefined,
+        }
+      : item,
+  );
+}
 // Use the same guard at preview and commit so a deferred decision cannot close a question.
 export function replyIssue(reply: string) {
   const text = stripCourtesy(reply)
@@ -840,12 +859,37 @@ export function proposeReply(item: Item, reply: string) {
   return { fields: [{ name: item.label, value: reply }], text: reply };
 }
 
+// A form needs someone to receive it. Ask only when the reply does not say.
+export function followUp(items: Item[], item: Item, reply: string) {
+  if (
+    !/\bbooking\b/i.test(item.label) ||
+    !/\b(?:form|collect|submit)\b/i.test(reply) ||
+    /\b(?:e-?mail(?:ed)? (?:it|them|us|to)|inbox|sent? (?:it |them )?to|goes? to|recipient)\b/i.test(
+      reply,
+    ) ||
+    items.some((i) => i.label === "Form recipient")
+  )
+    return null;
+  const question = "Who should receive the completed forms, and how?";
+  return {
+    label: "Form recipient",
+    sources: [],
+    question,
+    why: "Email alerts and a shared calendar need different setup.",
+    brief: pending,
+    task: pending,
+    missingPrompt: question,
+  } satisfies Item;
+}
+
 export function accept(items: Item[], index: number, reply: string) {
   if (!items[index]?.question || replyIssue(reply)) return items;
   const { text } = proposeReply(items[index], reply);
-  return items.map((item, i) =>
+  const next = followUp(items, items[index], reply);
+  const updated = items.map((item, i) =>
     i === index
       ? { ...item, reply, brief: text, task: text, question: "" }
       : item,
   );
+  return next ? [...updated, next] : updated;
 }
