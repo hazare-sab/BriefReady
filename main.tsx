@@ -384,7 +384,7 @@ function ReplyReview({
       <h3>Question you asked</h3>
       <div>{item.question}</div>
       <h3>Client’s reply</h3>
-      <div>“{reply}”</div>
+      <blockquote>“{reply}”</blockquote>
       <button className="link" onClick={onEdit}>
         Edit pasted reply
       </button>
@@ -564,15 +564,15 @@ function Workspace({
                             : 2) === g,
                   );
                   return group.length ? (
-                    <section key={name}>
-                      <h3 className={"group g" + g}>
-                        {name} · {group.length}
+                    <section key={name} className={"review g" + g}>
+                      <h3 className="group">
+                        {name} <span>{group.length}</span>
                       </h3>
                       {group.map((v) => (
                         <div className="detail" key={items.indexOf(v)}>
                           <b>{v.label}</b>{" "}
                           {v.reply ? (
-                            <div>Client reply · {v.reply}</div>
+                            <blockquote>Client reply · {v.reply}</blockquote>
                           ) : (
                             v.sources.map((s) => (
                               <button
@@ -595,9 +595,10 @@ function Workspace({
                             </button>
                           )}
                           {v.question ? (
-                            <p>
-                              {v.why} {v.question}
-                            </p>
+                            <>
+                              {v.why && <p>{v.why}</p>}
+                              <div className="prompt">{v.question}</div>
+                            </>
                           ) : (
                             <button
                               className="link"
