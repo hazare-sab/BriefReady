@@ -116,7 +116,7 @@ We used no datasets and no site template. The three booking examples come from p
 | | Role | Work |
 |---|---|---|
 | **Hazare Sab** | Product & Experience Lead | The first working version: the rules, review screens, client replies, conflict handling, email drafts, tests and documentation. [Pull requests #1 to #11](https://github.com/hazare-sab/BriefReady/pulls?q=is%3Apr+author%3Ahazare-sab). |
-| **Akash DD** | Intelligence & Quality Lead | AI reading and its checks, the server, guided demo, Round 1 design on the site, the 12 test requests, and Render setup. [Pull request #12](https://github.com/hazare-sab/BriefReady/pull/12) and later. |
+| **Akash DD** | Intelligence & Quality Lead | All the work from [pull request #12](https://github.com/hazare-sab/BriefReady/pull/12) onwards, on 1 January 2027: AI reading and its checks, the server, guided demo, Round 1 design on the site, the 12 test requests, Render setup, and the Round 2 fixes and documents. Built with Claude Code, as noted above. |
 
 ## Privacy and safety
 
