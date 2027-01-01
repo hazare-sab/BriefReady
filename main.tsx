@@ -14,7 +14,6 @@ import {
   CircleHelp,
   Reply,
   Plus,
-  Sparkles,
 } from "lucide-react";
 import {
   sample,
@@ -211,7 +210,6 @@ function App() {
   const [error, report] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [useAi, chooseAi] = useState(false);
-  const [hint, setHint] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -223,7 +221,6 @@ function App() {
   function open(items: Item[]) {
     setShowSamples(false);
     setFailed(false);
-    setHint("");
     report("");
     setDraft(items);
     window.scrollTo(0, 0);
@@ -245,28 +242,6 @@ function App() {
       input.current?.focus();
     } catch {
       report("Unable to read this message. Try a shorter excerpt.");
-    }
-  }
-  async function pasteRequest() {
-    input.current
-      ?.closest(".entry")
-      ?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-    input.current?.focus({ preventScroll: true });
-    report("");
-    // Never replace something the user has already typed.
-    if (text.trim()) return setHint("Your request is in the box below.");
-    setHint("Paste your client’s message in the box below (⌘V or Ctrl+V).");
-    try {
-      const copied = (await navigator.clipboard.readText()).trim();
-      if (!copied) return;
-      setText((current) => current || copied.slice(0, 6000));
-      setHint(
-        copied.length > 6000
-          ? "Pasted the first 6,000 characters. Check the text, then choose Create draft."
-          : "Pasted. Check the text, then choose Create draft.",
-      );
-    } catch {
-      // The browser blocked clipboard access, so the hint above still applies.
     }
   }
   async function createWithAi() {
@@ -379,7 +354,7 @@ function App() {
         />
       ) : (
         <main className="start">
-          <Hero demo={() => startDemo(0)} paste={() => void pasteRequest()} />
+          <Hero demo={() => startDemo(0)} />
           <section className="card entry mx-auto mt-10 w-[min(890px,91%)]">
             <div className="row">
               <h2>
@@ -410,7 +385,6 @@ function App() {
                     className="soft"
                     onClick={() => {
                       setText(request);
-                      setHint("");
                       report("");
                       setShowSamples(false);
                       input.current?.focus();
@@ -420,11 +394,6 @@ function App() {
                   </button>
                 ))}
             </div>
-            {hint && (
-              <p role="status" className="mt-4 mb-0">
-                {hint}
-              </p>
-            )}
             <div className="box">
               <textarea
                 id="request"
@@ -435,7 +404,6 @@ function App() {
                 placeholder="Paste your client’s message here…"
                 onChange={(e) => {
                   setText(e.target.value);
-                  setHint("");
                   report("");
                 }}
               />
@@ -444,7 +412,6 @@ function App() {
                   disabled={!text || busy}
                   onClick={() => {
                     setText("");
-                    setHint("");
                     input.current?.focus();
                   }}
                 >
@@ -465,16 +432,14 @@ function App() {
                     disabled={busy}
                     onChange={(e) => chooseAi(e.target.checked)}
                   />
-                  <span>
-                    <Sparkles /> Read this message with AI
-                  </span>
+                  <span>Read this message with AI</span>
                 </label>
                 <p>
-                  Sends the text above to {notice.name}. {notice.terms}{" "}
+                  Sends the text above to {notice.name}. {notice.terms} Remove
+                  personal and confidential details first.{" "}
                   <a href={notice.link} target="_blank" rel="noreferrer">
                     Read the terms
                   </a>
-                  . Remove names, phone numbers and other private details first.
                 </p>
               </div>
             )}
