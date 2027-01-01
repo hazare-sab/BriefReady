@@ -24,9 +24,8 @@ export function Hero({ demo, paste }: { demo: () => void; paste: () => void }) {
             Know what you’re building before you quote.
           </h1>
           <p className="mt-5 mb-0 max-w-[52ch] text-lg text-mint">
-            BriefReady helps freelancers clarify client requests. Paste a
-            message, check each requirement against the client’s own words, then
-            copy the brief and the questions that still need answers.
+            Client messages leave things out. Paste one in and BriefReady shows
+            what’s clear, what isn’t, and what to ask before you name a price.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button
@@ -44,7 +43,7 @@ export function Hero({ demo, paste }: { demo: () => void; paste: () => void }) {
             </button>
           </div>
           <p className="mt-4 mb-0 text-sm text-mint">
-            The demo takes about a minute and sends nothing anywhere.
+            Takes about a minute. No sign-up.
           </p>
         </div>
         <figure className="m-0 overflow-hidden rounded-xl">
@@ -101,26 +100,37 @@ export function BookingImpact() {
   );
 }
 
-const method = [
-  [
-    "Extract",
-    "Find commitments and the exact words behind them. Flag missing decisions on dates, pages and sign-off.",
-  ],
-  [
-    "Check context",
-    "Read the full sentence. Hold anything that says “may”, “later” or “never”, or adds a number the client didn’t write.",
-  ],
-  [
-    "Check conflicts",
-    "Two launch dates become one question with both quotes. A pilot date and a launch date can coexist.",
-  ],
-  [
-    "Ask the user",
-    "The freelancer decides. A reply changes only the question it answers.",
-  ],
-];
-
-export function Story({ openTests }: { openTests: () => void }) {
+export function Story({
+  openTests,
+  scope,
+  conflict,
+  reply,
+}: {
+  openTests: () => void;
+  scope: () => void;
+  conflict: () => void;
+  reply: () => void;
+}) {
+  const improvements = [
+    {
+      name: "Shows why a question matters",
+      text: "Booking comes first because a live calendar is a different job from a callback form. You see what each answer would mean before you send the question.",
+      action: "See the booking question",
+      run: scope,
+    },
+    {
+      name: "Catches contradictions",
+      text: "“Call to confirm” and “confirm instantly” can’t both be right. You get one question with both quotes, and neither goes into the brief.",
+      action: "See a contradiction",
+      run: conflict,
+    },
+    {
+      name: "Changes one thing at a time",
+      text: "Paste your client’s reply and check the update first. Accept it and only that line changes. Everything else stays put.",
+      action: "See a reply come in",
+      run: reply,
+    },
+  ];
   return (
     <>
       <section className={`${wrap} py-14`}>
@@ -128,8 +138,8 @@ export function Story({ openTests }: { openTests: () => void }) {
           What does “online booking” mean?
         </h2>
         <p className="mt-3 max-w-[68ch]">
-          Three public briefs from repair businesses asked for booking. Each one
-          is a different job for the developer, so the answer changes the quote.
+          We read three public job posts from repair businesses that wanted
+          booking. Each one turned out to be a different job.
         </p>
         <div className="mt-8 grid gap-x-10 gap-y-8 md:grid-cols-3">
           {meanings.map((m) => (
@@ -156,30 +166,34 @@ export function Story({ openTests }: { openTests: () => void }) {
       <section className="bg-mist">
         <div className={`${wrap} py-14`}>
           <h2 className="text-[clamp(26px,3.4vw,36px)]">
-            How a suggestion earns a place in the brief
+            Three things a plain summary won’t do
           </h2>
-          <p className="mt-3 max-w-[68ch]">
-            A client writes, “We may add online payments later.” A search finds
-            the words “online payments”. Putting them on the launch checklist
-            would still be a mistake.
-          </p>
-          <ol className="m-0 mt-8 grid list-none gap-8 p-0 sm:grid-cols-2 lg:grid-cols-4">
-            {method.map(([name, text], i) => (
-              <li key={name}>
-                <span className="text-lg font-bold text-leaf">
-                  {i + 1}&ensp;{name}
-                </span>
-                <p className="mt-2 mb-0">{text}</p>
-              </li>
+          <div className="mt-8 grid gap-10 md:grid-cols-3">
+            {improvements.map((item) => (
+              <div key={item.name} className="flex flex-col items-start">
+                <h3 className="m-0 text-xl text-leaf">{item.name}</h3>
+                <p className="mt-3 mb-5">{item.text}</p>
+                <button className="soft mt-auto" onClick={item.run}>
+                  {item.action} <ArrowRight />
+                </button>
+              </div>
             ))}
-          </ol>
-          <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <button className="primary" onClick={openTests}>
-              Run the 12 test requests <ArrowRight />
-            </button>
-            <p className="m-0">They run in your browser, in front of you.</p>
           </div>
         </div>
+      </section>
+      <section className={`${wrap} py-14`}>
+        <h2 className="text-[clamp(26px,3.4vw,36px)]">
+          “We may add online payments later.”
+        </h2>
+        <p className="mt-3 max-w-[68ch]">
+          Search that sentence and you’ll find “online payments”. Put it on the
+          launch checklist and you’ve promised work nobody asked for. BriefReady
+          reads the whole sentence, so “may” and “later” keep it out. We wrote
+          12 tricky requests to check that it does.
+        </p>
+        <button className="primary mt-3" onClick={openTests}>
+          Run the 12 tests <ArrowRight />
+        </button>
       </section>
       <footer className="bg-pine text-white">
         <div
@@ -224,10 +238,9 @@ export function Tests() {
   return (
     <>
       <p>
-        Each fictional request runs twice, live in this browser. First with the
-        built-in rules. Then with a simulated AI that wrongly commits to every
-        sentence, to check that BriefReady catches it. These tests do not call
-        the real AI model.
+        These 12 made-up requests just ran in your browser, twice each. Once
+        with our built-in rules, and once with a pretend AI that says yes to
+        everything, to see if BriefReady stops it. The real AI isn’t used here.
       </p>
       <p className="test-summary text-lg font-bold text-pine">
         Built-in rules: {passed("rules")} of {cases.length} passed. Careless AI:{" "}

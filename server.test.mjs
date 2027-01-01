@@ -101,7 +101,7 @@ test("booking is asked before an urgent deadline", () => {
   });
   assert.deepEqual(
     items.slice(0, 2).map((i) => i.label),
-    ["Booking", "Deadline"],
+    ["Booking", "Launch date"],
   );
 });
 
@@ -130,6 +130,71 @@ test("unsupported claims are held for review", () => {
   });
   assert.equal(committed(items), "");
   assert.ok(items.some((i) => i.review && i.question));
+});
+
+test("the problem statement’s example asks about everything it names", () => {
+  const text = "Build a modern website quickly";
+  const expected = [
+    "Requirement",
+    "Launch date",
+    "Pages",
+    "Features",
+    "Content",
+    "Approval",
+  ];
+  const rules = analyze(text);
+  assert.equal(committed(rules), "website");
+  for (const label of expected)
+    assert.ok(
+      rules.some((i) => i.label === label && i.question),
+      label,
+    );
+  // The model skipped a word in its quote, so cite the client's full sentence.
+  const items = verify(text, {
+    ...empty,
+    claims: [
+      claim("project", "Project", "Build a website.", "Build a website"),
+    ],
+  });
+  const project = items.find((i) => i.label === "Project");
+  assert.equal(project.proposed, "Build a website.");
+  assert.deepEqual(project.sources, [text]);
+  for (const label of [
+    "Launch date",
+    "Pages",
+    "Features",
+    "Content",
+    "Approval",
+  ])
+    assert.ok(
+      items.some((i) => i.label === label && i.question),
+      label,
+    );
+  assert.equal(locate(text, "website a Build"), "");
+});
+
+test("everyday openings are read as requests", () => {
+  for (const [text, project] of [
+    [
+      "Can you build a website for our bike repair shop with online booking?",
+      /website for our bike repair shop/,
+    ],
+    ["Hi, could you please design a logo?", /logo/],
+    [
+      "We run a small gym. Need an app where members can see class times.",
+      /app/,
+    ],
+    ["We’re looking for a bakery website.", /bakery website/],
+  ]) {
+    const found = analyze(text).find((i) => i.label === "Project");
+    assert.ok(!found.question, text);
+    assert.match(found.brief, project);
+    assert.ok(text.includes(found.brief));
+  }
+  assert.doesNotMatch(
+    committed(analyze("Build a shop website. Can you also handle refunds?")),
+    /refund/,
+  );
 });
 
 test("a pilot date and a launch date can coexist", () => {

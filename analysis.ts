@@ -178,6 +178,18 @@ function withoutTiming(line: string) {
 function clauses(text: string) {
   return (text.match(/(?:[^.!?;…\n]|\.(?=\d))+[.!?]?/g) ?? [])
     .map((s) => s.trim().replace(/^[-•*]\s+/, ""))
+    .map((s) => {
+      // “Can you build a website?” is a polite request, not an open question.
+      const request = stripCourtesy(s).replace(
+        /^(?:can|could|would|will) you (?:please )?/i,
+        "",
+      );
+      return s.endsWith("?") &&
+        request !== stripCourtesy(s) &&
+        directive.test(request)
+        ? request.replace(/\?+$/, "")
+        : s;
+    })
     .flatMap((s) =>
       !s.endsWith("?") && (s.match(datePattern)?.length ?? 0) < 2
         ? s.split(/,\s*(?=ideally\b|preferably\b)/i)
@@ -301,16 +313,16 @@ function milestones(lines: string[], launch: string, add: Add) {
         key,
         [...values.keys()],
         key === main
-          ? "Which date is the actual deadline — " +
+          ? "Which date is the actual deadline: " +
               [...values.keys()].join(" or ") +
               "?"
           : "Which date should we use for " +
               key.toLowerCase() +
-              " — " +
+              ": " +
               [...values.keys()].join(" or ") +
               "?",
         [...contexts.get(key)!].map((q) => "“" + q + "”").join(" / ") +
-          " — These dates compete for the same milestone. An earlier deadline could reduce the time for review.",
+          ". These dates compete for the same milestone. An earlier deadline could reduce the time for review.",
         [...contexts.get(key)!],
       );
   }
@@ -367,9 +379,9 @@ export function analyze(text: string) {
     add(
       "Conflict",
       sources,
-      "Which instruction applies for " +
+      "We found two different instructions about " +
         name +
-        " — " +
+        ". Which one is right: " +
         sources.map((q) => "“" + q + "”").join(" or ") +
         "?",
       "These instructions disagree. The choice changes the work to quote.",
@@ -408,7 +420,7 @@ export function analyze(text: string) {
     if (!directive.test(work)) continue;
     const object = work
       .replace(
-        /^(?:please )?(?:(?:we|i) (?:need|want|require|would like)|(?:we|i)['’]d like|\S+)\s+/i,
+        /^(?:please )?(?:(?:we|i) (?:need|want|require|would like)|(?:we|i)['’]d like|(?:(?:we|i)(?:['’]re|['’]m| are| am) )?looking for|\S+)\s+/i,
         "",
       )
       .replace(/^(?:an?|the|our) /i, "")
@@ -539,7 +551,7 @@ export function analyze(text: string) {
     add(
       "Booking",
       methods.quotes,
-      "Which booking confirmation rule applies — " +
+      "How should bookings be confirmed: " +
         methods.quotes.map((q) => "“" + q + "”").join(" or ") +
         "?",
       "Automatic confirmation needs availability checks. Manual confirmation needs a staff review step.",
@@ -563,7 +575,7 @@ export function analyze(text: string) {
     add(
       "Booking",
       [booking[0]],
-      "What should booking do — collect a request, link to an existing system, or reserve a slot?",
+      "How should booking work? Should it collect a request, link to a system you already use, or reserve a slot right away?",
       "Live reservations require availability checks. A request form may only need a callback.",
     );
   const capabilities = [...features].join(" ");
@@ -610,6 +622,25 @@ export function analyze(text: string) {
             : "Which deliverables and formats are required?",
       "Each additional page, screen or output can require separate design and testing.",
     );
+  if ((site || app) && !features.size && !booking.length)
+    add(
+      "Features",
+      [],
+      site
+        ? "What should visitors be able to do on the site?"
+        : "What should people be able to do in the app?",
+      "An information page and an interactive tool are very different jobs.",
+    );
+  if (
+    site &&
+    !items.some((i) => ["Client materials", "Responsibility"].includes(i.label))
+  )
+    add(
+      "Content",
+      [],
+      "Who will provide the text and images?",
+      "Writing and sourcing content can take as long as building the pages.",
+    );
   const approval = definite.find((s) =>
     /\bwill (?:approve|sign off)|approval criteria:\s*\w/i.test(s),
   );
@@ -618,7 +649,7 @@ export function analyze(text: string) {
     add(
       "Approval",
       [],
-      "Who will approve the work, and what will they check?",
+      "Who will approve the work, and what will they check before saying yes?",
       "Multiple reviewers can add revision rounds and extend delivery.",
     );
   // An explicit exclusion also answers the corresponding implementation question.
@@ -634,7 +665,7 @@ export function analyze(text: string) {
       add(
         "Order process",
         [],
-        "How should customers submit an order — a request form, checkout, or another method?",
+        "How should customers order? Through a request form, an online checkout, or another way?",
         "A checkout needs order validation and a confirmation flow. A request form can leave confirmation to staff.",
       );
     if (
@@ -780,6 +811,7 @@ export function analyze(text: string) {
         "Cancellation rules",
         "Reminder delivery",
         "Availability rules",
+        "Features",
         "Order process",
         "Fulfilment",
         "Payment",
