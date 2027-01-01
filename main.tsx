@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -9,22 +9,27 @@ import {
   Check,
   MessageSquareText,
   ListChecks,
-  ScanText,
+  ClipboardCheck,
   FlaskConical,
   CircleHelp,
   Reply,
   Plus,
+  Sparkles,
 } from "lucide-react";
 import {
   sample,
   analyze,
   accept,
+  approve,
+  followUp,
   replyIssue,
   proposeReply,
   pending,
   type Item,
 } from "./analysis.ts";
 
+import { BookingImpact, Hero, Story, Tests } from "./landing.tsx";
+import type { Notice } from "./provider.ts";
 import { draftEmail, copyText, mailto, type EmailDraft } from "./email.ts";
 
 function CopyButton({
@@ -152,40 +157,142 @@ const samples = [
   },
 ];
 
-function firstFlight() {
+async function extractItems(text: string): Promise<Item[]> {
+  let response: Response;
   try {
-    const key = "briefready:plane";
-    if (window.sessionStorage.getItem(key)) return false;
-    window.sessionStorage.setItem(key, "seen");
-    return true;
+    response = await fetch("/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, consent: true }),
+    });
   } catch {
-    return true;
+    throw new Error("Could not reach the BriefReady server.");
   }
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !Array.isArray(body?.items))
+    throw new Error(body?.error ?? "The server returned an unexpected answer.");
+  return body.items;
 }
 
+// The reply from the Round 1 plan, used by the guided demo.
+const demoReply =
+  "Just add a form for a name, phone number and preferred date. We’ll call to confirm each booking.";
+const tour = [
+  {
+    title: "Check the facts",
+    text: "The project and photos are confirmed. “Online booking” is highlighted in the original because it could mean several different jobs, so it stays out of the brief.",
+    next: "See the questions",
+  },
+  {
+    title: "Ask what changes the quote",
+    text: "Booking comes first because the answer changes the work most. You can edit these questions and send them to your client.",
+    next: "Add the client’s reply",
+  },
+  {
+    title: "Check the reply",
+    text: "The client only wants a form. Nothing changes until you accept this update.",
+    next: "Accept the reply",
+  },
+  {
+    title: "See what one reply changed",
+    text: "Only the booking line changed, and one follow-up question was added. You can now plan for a form, not a live calendar.",
+    next: "Try your own request",
+  },
+];
+
 function App() {
-  const [animatePlane, setAnimatePlane] = useState(firstFlight);
+  const [demo, setDemo] = useState(false);
   const [text, setText] = useState("");
   const [showSamples, setShowSamples] = useState(false);
   const [draft, setDraft] = useState<Item[] | null>(null);
   const [error, report] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [useAi, chooseAi] = useState(false);
+  const [hint, setHint] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    fetch("/api/status")
+      .then((r) => r.json())
+      .then((status) => setNotice((status.ai && status.notice) || null))
+      .catch(() => {});
+  }, []);
+  function open(items: Item[]) {
+    setShowSamples(false);
+    setFailed(false);
+    setHint("");
+    report("");
+    setDraft(items);
+    window.scrollTo(0, 0);
+  }
+  function createWithRules() {
+    setFailed(false);
+    try {
+      const result = analyze(text);
+      if (result.length) return open(result);
+      report(
+        "Add the project details after the greeting, or choose Use sample.",
+      );
+      input.current?.focus();
+    } catch {
+      report("Unable to read this message. Try a shorter excerpt.");
+    }
+  }
+  async function pasteRequest() {
+    input.current
+      ?.closest(".entry")
+      ?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    input.current?.focus({ preventScroll: true });
+    report("");
+    // Never replace something the user has already typed.
+    if (text.trim()) return setHint("Your request is in the box below.");
+    setHint("Paste your client’s message in the box below (⌘V or Ctrl+V).");
+    try {
+      const copied = (await navigator.clipboard.readText()).trim();
+      if (!copied) return;
+      setText((current) => current || copied.slice(0, 6000));
+      setHint(
+        copied.length > 6000
+          ? "Pasted the first 6,000 characters. Check the text, then choose Create draft."
+          : "Pasted. Check the text, then choose Create draft.",
+      );
+    } catch {
+      // The browser blocked clipboard access, so the hint above still applies.
+    }
+  }
+  async function createWithAi() {
+    setBusy(true);
+    setFailed(false);
+    report("");
+    try {
+      open(await extractItems(text));
+    } catch (e) {
+      report((e as Error).message + " Your message is still here.");
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   const help = useRef<HTMLDialogElement>(null);
+  const tests = useRef<HTMLDialogElement>(null);
+  const [showTests, setShowTests] = useState(false);
+  function openTests() {
+    setShowTests(true);
+    tests.current?.showModal();
+  }
   const input = useRef<HTMLTextAreaElement>(null);
   return (
     <>
       <header>
         <nav>
           <strong>
-            <svg className="logo" viewBox="0 0 40 40" aria-hidden="true">
-              <g strokeLinejoin="round" strokeWidth="2">
-                <path fill="#292621" stroke="#292621" d="M13 17 12 34 23 26 36 4Z" />
-                <path fill="#c56333" stroke="#c56333" d="M2 13 37 3 14 19Z" />
-                <path fill="currentColor" stroke="currentColor" d="M17 22 37 3 29 36Z" />
-              </g>
-              <path fill="#f6c7a3" d="M14 18 37 3 17 22 12 34Z" />
-            </svg>
+            <img className="logo" src="/icon.svg" alt="" />
             BriefReady
           </strong>
+          <button onClick={openTests}>
+            <ClipboardCheck />
+            Tests
+          </button>
           <button onClick={() => help.current?.showModal()}>
             <CircleHelp />
             How it works
@@ -195,9 +302,11 @@ function App() {
       <dialog ref={help}>
         <h2>How it works</h2>
         <p>
-          Paste a request. Local English rules look for common project types,
-          dates and ambiguous wording. They can miss details or misread context.
-          No AI or external service is used.
+          Paste a request. By default, English rules in this browser look for
+          project types, dates and ambiguous wording, and nothing is sent
+          anywhere. If you turn on AI reading, the message goes to the AI
+          service named beside the checkbox, and every suggestion waits for your
+          approval. Both can miss details or misread context.
         </p>
         <p>
           Check the quotes against the original, then edit your questions, brief
@@ -211,31 +320,56 @@ function App() {
           Got it
         </button>
       </dialog>
+      <dialog
+        className="wide"
+        aria-labelledby="tests-title"
+        ref={tests}
+        onClose={() => setShowTests(false)}
+      >
+        <div className="row">
+          <h2 id="tests-title">Can the brief be trusted?</h2>
+          <button
+            aria-label="Close tests"
+            onClick={() => tests.current?.close()}
+          >
+            <X />
+          </button>
+        </div>
+        {showTests && <Tests />}
+      </dialog>
       {draft ? (
         <Workspace
+          demo={demo}
+          finish={() => {
+            setDraft(null);
+            setDemo(false);
+            setText("");
+            window.scrollTo(0, 0);
+            setTimeout(() => input.current?.focus());
+          }}
           original={text}
           initial={draft}
           back={() => {
             if (
+              demo ||
               confirm("Return to the request and discard this draft and edits?")
-            )
+            ) {
               setDraft(null);
+              setDemo(false);
+            }
           }}
         />
       ) : (
         <main className="start">
-          <section className="intro">
-            <img src={animatePlane ? "/plane.svg#fly" : "/plane.svg"} alt="" />
-            <div className="eyebrow">Project brief builder</div>
-            <h1>
-              From request to <em>brief.</em>
-            </h1>
-            <p>
-              Turn a client message into a clear scope, follow-up questions,
-              <br className="wide" /> and an editable project brief.
-            </p>
-          </section>
-          <section className="card entry">
+          <Hero
+            demo={() => {
+              setText(sample);
+              setDemo(true);
+              open(analyze(sample));
+            }}
+            paste={() => void pasteRequest()}
+          />
+          <section className="card entry mx-auto mt-10 w-[min(890px,91%)]">
             <div className="row">
               <h2>
                 <MessageSquareText />
@@ -243,6 +377,7 @@ function App() {
               </h2>
               <button
                 className="soft"
+                disabled={busy}
                 aria-expanded={showSamples}
                 aria-controls="samples"
                 onClick={() => setShowSamples(!showSamples)}
@@ -264,6 +399,7 @@ function App() {
                     className="soft"
                     onClick={() => {
                       setText(request);
+                      setHint("");
                       report("");
                       setShowSamples(false);
                       input.current?.focus();
@@ -273,23 +409,31 @@ function App() {
                   </button>
                 ))}
             </div>
+            {hint && (
+              <p role="status" className="mt-4 mb-0">
+                {hint}
+              </p>
+            )}
             <div className="box">
               <textarea
                 id="request"
                 ref={input}
                 value={text}
                 maxLength={6000}
+                readOnly={busy}
                 placeholder="Paste your client’s message here…"
                 onChange={(e) => {
                   setText(e.target.value);
+                  setHint("");
                   report("");
                 }}
               />
               <div className="row">
                 <button
-                  disabled={!text}
+                  disabled={!text || busy}
                   onClick={() => {
                     setText("");
+                    setHint("");
                     input.current?.focus();
                   }}
                 >
@@ -298,10 +442,53 @@ function App() {
                 <span>{text.length} / 6,000</span>
               </div>
             </div>
+            {!notice && (
+              <p className="text-sm">
+                Uses built-in rules in this browser. Nothing is sent anywhere.
+              </p>
+            )}
+            {notice && (
+              <div className="consent">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={useAi}
+                    disabled={busy}
+                    onChange={(e) => chooseAi(e.target.checked)}
+                  />
+                  <span>
+                    <Sparkles /> Read this message with AI
+                  </span>
+                </label>
+                <p>
+                  Sends the text above to {notice.name}. {notice.terms}{" "}
+                  <a href={notice.link} target="_blank" rel="noreferrer">
+                    Read the terms
+                  </a>
+                  . Remove names, phone numbers and other private details first.
+                </p>
+              </div>
+            )}
             {error && <p role="alert">{error}</p>}
+            {busy && (
+              <p role="status">
+                Reading the request. This can take up to a minute.
+              </p>
+            )}
+            {failed && (
+              <div className="row fallback">
+                <button className="soft" onClick={createWithRules}>
+                  Use local rules instead
+                </button>
+                <button className="soft" onClick={() => open([])}>
+                  Select quotes myself
+                </button>
+              </div>
+            )}
             <div className="row actions">
               <button
                 className="primary"
+                disabled={busy}
                 onClick={() => {
                   if (!text.trim()) {
                     report(
@@ -310,53 +497,15 @@ function App() {
                     input.current?.focus();
                     return;
                   }
-                  try {
-                    const result = analyze(text);
-                    if (!result.length) {
-                      report(
-                        "Add the project details after the greeting, or choose Use sample.",
-                      );
-                      input.current?.focus();
-                      return;
-                    }
-                    setShowSamples(false);
-                    setAnimatePlane(false);
-                    setDraft(result);
-                    window.scrollTo(0, 0);
-                  } catch {
-                    report(
-                      "Unable to read this message. Try a shorter excerpt.",
-                    );
-                  }
+                  if (notice && useAi) void createWithAi();
+                  else createWithRules();
                 }}
               >
-                Create draft <ArrowRight />
+                {busy ? "Reading the request…" : "Create draft"} <ArrowRight />
               </button>
             </div>
           </section>
-          <section className="steps">
-            <div>
-              <ScanText />
-              <div>
-                <b>Check the facts</b>
-                <p>Trace details to exact quotes.</p>
-              </div>
-            </div>
-            <div>
-              <CircleHelp />
-              <div>
-                <b>Clarify gaps</b>
-                <p>Decide what to ask your client.</p>
-              </div>
-            </div>
-            <div>
-              <ListChecks />
-              <div>
-                <b>Get your brief</b>
-                <p>Edit and copy your scope.</p>
-              </div>
-            </div>
-          </section>
+          <Story openTests={openTests} />
         </main>
       )}
     </>
@@ -366,12 +515,14 @@ const tabs = ["Review", "Questions", "Brief", "Checklist"];
 function ReplyReview({
   item,
   reply,
+  adds,
   onAccept,
   onReject,
   onEdit,
 }: {
   item: Item;
   reply: string;
+  adds?: string;
   onAccept: () => void;
   onReject: () => void;
   onEdit: () => void;
@@ -411,6 +562,7 @@ function ReplyReview({
         <li>The brief and checklist will use the update above.</li>
         <li>This question will be marked as answered.</li>
         <li>All other questions will stay as they are.</li>
+        {adds && <li>One follow-up question will be added: {adds}</li>}
       </ul>
       <button className="primary" onClick={onAccept}>
         Update brief and checklist
@@ -423,14 +575,26 @@ function Workspace({
   original,
   initial,
   back,
+  demo,
+  finish,
 }: {
   original: string;
   initial: Item[];
   back: () => void;
+  demo: boolean;
+  finish: () => void;
 }) {
   const [items, set] = useState(initial);
   const [tab, show] = useState(0);
-  const [quote, highlight] = useState("");
+  const [step, setStep] = useState(0);
+  const [change, setChange] = useState<{
+    label: string;
+    before: string;
+    after: string;
+    kept: number;
+    added?: string;
+  } | null>(null);
+  const [quote, highlight] = useState(demo ? "online booking" : "");
   const [active, select] = useState(-1);
   const [reply, write] = useState("");
   const [preview, view] = useState(false);
@@ -439,6 +603,12 @@ function Workspace({
   const [checked, tick] = useState<number[]>([]);
   const update = (n: number, change: Partial<Item>) =>
     set(items.map((v, i) => (i === n ? { ...v, ...change } : v)));
+  const waiting = items.filter((i) => i.proposed).length;
+  const remove = (n: number) => {
+    set(items.filter((_, i) => i !== n));
+    if (active > n) select(active - 1);
+    tick(checked.filter((i) => i !== n).map((i) => (i > n ? i - 1 : i)));
+  };
   const remaining = items.filter((i) => i.question);
   const [expanded, expand] = useState(false);
   const [editor, edit] = useState<{
@@ -465,15 +635,74 @@ function Workspace({
     write("");
     view(false);
   }
+  function acceptReply(i: number, answer: string) {
+    const next = accept(items, i, answer);
+    if (next === items) return;
+    set(next);
+    setChange({
+      label: items[i].label,
+      before: items[i].brief || pending,
+      after: next[i].brief,
+      kept: items.length - 1,
+      added: next[items.length]?.question,
+    });
+    start(-1);
+    notify(items[i].label + " updated in the brief and checklist.");
+  }
+  function advance() {
+    const booking = items.findIndex((i) => i.question && i.label === "Booking");
+    if (step === 0) show(1);
+    if (step === 1) {
+      show(1);
+      if (booking >= 0) {
+        start(booking);
+        write(demoReply);
+        view(true);
+      }
+    }
+    if (step === 2) {
+      if (booking >= 0) acceptReply(booking, demoReply);
+      show(2);
+    }
+    if (step === 3) return finish();
+    setStep(step + 1);
+  }
+  // Bring the part each demo step talks about into view.
+  useEffect(() => {
+    if (!demo || !step) return;
+    document
+      .querySelector(step === 2 ? ".reply-review" : ".panel")
+      ?.scrollIntoView?.({ block: "start" });
+  }, [demo, step]);
+  const undecided = remaining.length + waiting;
+  const settled = items.length - undecided;
   return (
-    <main className="workspace">
+    <main className={"workspace" + (demo ? " touring" : "")}>
       <button onClick={back}>
         <ArrowLeft />
         Edit request
       </button>
       <h1>
-        Project <em>draft.</em>
+        Project <em>draft</em>
       </h1>
+      {items.length > 0 && (
+        <section className="readiness" aria-label="Quote readiness">
+          <div>
+            <b>{undecided ? "Not ready to quote yet" : "Ready to quote"}</b>
+            <p>
+              {undecided
+                ? remaining.length
+                  ? `${remaining.length} open ${remaining.length === 1 ? "question" : "questions"}. Start with “${remaining[0].label}”.`
+                  : "Approve or reject the remaining suggestions."
+                : "Every decision in this brief is settled."}
+            </p>
+          </div>
+          <label>
+            {settled} of {items.length} settled
+            <progress max={items.length} value={settled} />
+          </label>
+        </section>
+      )}
       <div className="grid">
         <aside className="card">
           <h2>
@@ -491,7 +720,7 @@ function Workspace({
               : original}
           </blockquote>
           <p>
-            Local rules can miss or misread details. Check the original wording,
+            BriefReady can miss or misread details. Check the original wording,
             especially items marked Needs review. Select text here to add a
             quote.
           </p>
@@ -502,8 +731,17 @@ function Workspace({
               initial={editor.initial}
               cancel={() => edit(null)}
               save={(item) => {
-                if (editor.index === -1) set([...items, item]);
-                else update(editor.index, item);
+                const edited = items[editor.index];
+                if (!edited) set([...items, item]);
+                // An edited suggestion still needs its own approval.
+                else if (edited.proposed && !item.question)
+                  update(editor.index, {
+                    ...item,
+                    brief: pending,
+                    task: pending,
+                    proposed: item.brief,
+                  });
+                else update(editor.index, { ...item, proposed: undefined });
                 highlight(item.sources[0] ?? "");
                 if (item.question) expand(true);
                 edit(null);
@@ -551,23 +789,33 @@ function Workspace({
                   quoting.
                 </p>
               )}
-              {["Confirmed", "Unclear", "Missing", "Needs review"].map(
-                (name, g) => {
+              {["Confirmed", "Unclear", "Missing", "Needs review", "Suggested"]
+                .map((name, g) => [name, g] as const)
+                .sort(([, a], [, b]) => Number(b === 4) - Number(a === 4))
+                .map(([name, g]) => {
                   const group = items.filter(
                     (v) =>
-                      (!v.question
-                        ? 0
-                        : v.review
-                          ? 3
-                          : v.sources.length
-                            ? 1
-                            : 2) === g,
+                      (v.proposed
+                        ? 4
+                        : !v.question
+                          ? 0
+                          : v.review
+                            ? 3
+                            : v.sources.length
+                              ? 1
+                              : 2) === g,
                   );
                   return group.length ? (
                     <section key={name} className={"review g" + g}>
                       <h3 className="group">
                         {name} <span>{group.length}</span>
                       </h3>
+                      {g === 4 && (
+                        <p className="group-note">
+                          Check each suggestion against its quote. Only approved
+                          items enter the brief and checklist.
+                        </p>
+                      )}
                       {group.map((v) => (
                         <div className="detail" key={items.indexOf(v)}>
                           <b>{v.label}</b>{" "}
@@ -584,22 +832,60 @@ function Workspace({
                               </button>
                             ))
                           )}
-                          {v.question && v.sources.length === 1 && (
-                            <button
-                              className="link"
-                              onClick={() =>
-                                edit({ index: items.indexOf(v), initial: v })
-                              }
-                            >
-                              Review quote
-                            </button>
+                          {v.proposed && (
+                            <>
+                              <div className="prompt">{v.proposed}</div>
+                              <div className="decide">
+                                <button
+                                  className="soft"
+                                  aria-label={"Approve " + v.proposed}
+                                  onClick={() =>
+                                    set(approve(items, items.indexOf(v)))
+                                  }
+                                >
+                                  <Check />
+                                  Approve
+                                </button>
+                                <button
+                                  aria-label={"Edit " + v.proposed}
+                                  onClick={() =>
+                                    edit({
+                                      index: items.indexOf(v),
+                                      initial: v,
+                                    })
+                                  }
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  aria-label={"Reject " + v.proposed}
+                                  onClick={() => {
+                                    edit(null);
+                                    remove(items.indexOf(v));
+                                  }}
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            </>
                           )}
+                          {v.question &&
+                            (v.sources.length === 1 || v.review) && (
+                              <button
+                                className="link"
+                                onClick={() =>
+                                  edit({ index: items.indexOf(v), initial: v })
+                                }
+                              >
+                                Review quote
+                              </button>
+                            )}
                           {v.question ? (
                             <>
                               {v.why && <p>{v.why}</p>}
                               <div className="prompt">{v.question}</div>
                             </>
-                          ) : (
+                          ) : v.proposed ? null : (
                             <button
                               className="link"
                               onClick={() => {
@@ -622,8 +908,7 @@ function Workspace({
                       ))}
                     </section>
                   ) : null;
-                },
-              )}
+                })}
               <button className="primary" onClick={() => show(1)}>
                 Review questions for your client <ArrowRight />
               </button>
@@ -647,6 +932,36 @@ function Workspace({
                   confirmed.
                 </p>
               )}
+              {tab !== 1 && change && (
+                <section className="change" aria-label="Last change">
+                  <h3>What the last reply changed</h3>
+                  <dl>
+                    <div>
+                      <dt>Before</dt>
+                      <dd>
+                        {change.label}: {change.before}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>After</dt>
+                      <dd>
+                        {change.label}: {change.after}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p>
+                    {change.kept} other {change.kept === 1 ? "item" : "items"}{" "}
+                    stayed the same.
+                    {change.added && ` New question: ${change.added}`}
+                  </p>
+                </section>
+              )}
+              {tab !== 1 && waiting > 0 && (
+                <p role="status">
+                  {waiting} suggested {waiting === 1 ? "item is" : "items are"}{" "}
+                  waiting for your approval in Review.
+                </p>
+              )}
               {tab === 1 && remaining.length > 5 && (
                 <button className="link" onClick={() => expand(!expanded)}>
                   {expanded
@@ -667,14 +982,15 @@ function Workspace({
                         <ReplyReview
                           item={v}
                           reply={reply}
+                          adds={followUp(items, v, reply)?.question}
                           onEdit={() => view(false)}
                           onReject={() => start(-1)}
                           onAccept={() => {
-                            set(accept(items, i, reply));
-                            start(-1);
-                            notify(
-                              v.label + " updated in the brief and checklist.",
-                            );
+                            acceptReply(i, reply);
+                            if (demo) {
+                              show(2);
+                              setStep(3);
+                            }
                           }}
                         />
                       ) : (
@@ -687,6 +1003,8 @@ function Workspace({
                             }
                           />
                           <p>{v.why}</p>
+                          {/\bbooking\b/i.test(v.label) &&
+                            !v.conflictQuotes && <BookingImpact />}
                           {active !== i ? (
                             <button className="soft" onClick={() => start(i)}>
                               <Reply />
@@ -735,7 +1053,7 @@ function Workspace({
                       <input
                         type="checkbox"
                         aria-label={"Complete " + v.label}
-                        disabled={!!v.question}
+                        disabled={!!v.question || !!v.proposed}
                         checked={!v.question && checked.includes(i)}
                         onChange={(e) =>
                           tick(
@@ -749,6 +1067,7 @@ function Workspace({
                     <div>
                       <b>{v.label}</b>
                       {v.question && <small> · Open</small>}
+                      {v.proposed && <small> · Needs approval</small>}
                       <Edit
                         label={v.label}
                         value={v[field]}
@@ -767,6 +1086,22 @@ function Workspace({
           )}
         </section>
       </div>
+      {demo && (
+        <section className="tour" aria-label="Guided demo">
+          <div aria-live="polite">
+            <b>
+              {step + 1} of {tour.length}: {tour[step].title}
+            </b>
+            <p>{tour[step].text}</p>
+          </div>
+          <div className="tour-actions">
+            <button onClick={finish}>Exit demo</button>
+            <button className="tour-next" onClick={advance}>
+              {tour[step].next} <ArrowRight />
+            </button>
+          </div>
+        </section>
+      )}
     </main>
   );
 }
