@@ -1,6 +1,6 @@
 # User testing
 
-**Status:** not started. Nobody has been tested yet, so the results below are empty.
+**Status:** not done with people yet, so the results table is empty. An AI tool has walked through the same script (see [AI walkthrough](#ai-walkthrough)). That finds faults, but it can't tell us what a real person finds confusing.
 
 We want to know two things. Can someone use BriefReady without help? And does the brief match what the client actually said?
 
@@ -39,3 +39,24 @@ Use initials or a number, not full names.
 | What we saw | What we changed | Commit |
 |---|---|---|
 | | | |
+
+## AI walkthrough
+
+On 1 January 2027, Claude Code ran the script above in Chrome with an automated script. This is not user testing. No person took part, so there are no timings or quotes.
+
+It used the bakery message with the rules and with live Gemini, at desktop size (1280 × 800) and phone size (390 × 844).
+
+| Check | Result |
+|---|---|
+| Get from the message to copied questions | Worked in all four runs |
+| Paste the client's reply and update the brief | Worked in all four runs |
+| Page too wide for the screen | No, at either size |
+| Buttons or fields without a name for screen readers | None on the draft screen |
+| Guided demo with only Tab and Enter | Worked from start to finish |
+
+| What it found | What we changed |
+|---|---|
+| The rules treated "I need it before Diwali" as work, then asked for a launch date as if none was given | They now quote "before Diwali" and ask for the exact date |
+| The rules asked about "modern" twice | They now ask once |
+
+We ran it again after the changes, and both faults were gone.

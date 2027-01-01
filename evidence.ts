@@ -79,7 +79,7 @@ export function hasRemainder(phrase: string, sources: string[]) {
   return !!rest
     .replace(/\b(?:where|so|lets?)\s+[\w-]+\s*(?:can|must|should)?\b/gi, " ")
     .replace(
-      /\b(?:we|i|it|this|that|the|a|an|our|to|is|be|for|from|in|at|on|with|and|or|by|before|ideally|preferably|where|which|can|should|must|lets?|make|look|feel|need|want|please|build|create|design|develop|launch|deadline|due|ready|public|deliver|go live)\b/gi,
+      /\b(?:we|i|it|this|that|something|the|a|an|our|to|is|be|for|from|in|at|on|with|and|or|by|before|ideally|preferably|where|which|can|should|must|lets?|make|look|feel|need|want|please|build|create|design|develop|launch|deadline|due|ready|public|deliver|go live)\b/gi,
       " ",
     )
     .match(/[\p{L}\p{N}]/u);

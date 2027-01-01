@@ -258,6 +258,11 @@ type Add = (
   why?: string,
   conflictQuotes?: string[],
 ) => void;
+// “I need it before Diwali” sets a deadline without giving a calendar date.
+// “by” also introduces methods (“by email”), so it needs a name or a time word.
+const eventDeadline =
+  /^(?:(?:[Ww]e|[Ii]) )?(?:[Nn]eed|[Ww]ant|[Rr]equire) (?:it|this|that)(?: \w+){0,2}? (before [^,;.!?]+|by (?:[A-Z]|the end\b|end\b|next\b|tomorrow\b|tonight\b)[^,;.!?]*)/;
+
 function milestones(lines: string[], launch: string, add: Add) {
   const groups = new Map<string, Map<string, string>>();
   const contexts = new Map<string, Set<string>>();
@@ -327,6 +332,19 @@ function milestones(lines: string[], launch: string, add: Add) {
       );
   }
   if (!groups.has(main)) {
+    const event = lines
+      .filter((s) => !s.match(datePattern))
+      .map((s) => s.trim().match(eventDeadline)?.[1].trim())
+      .find(Boolean);
+    if (event) {
+      add(
+        main,
+        [event],
+        "You said “" + event + "”. What exact date should we plan for?",
+        "A calendar date shows how much time there is for building and review.",
+      );
+      return;
+    }
     const timing = [
       ...new Set(
         lines.flatMap(
@@ -527,6 +545,7 @@ export function analyze(text: string) {
     if (
       !extracted.length &&
       !bareBooking.test(phrase) &&
+      !eventDeadline.test(phrase) &&
       !phrase.match(vague) &&
       !phrase.match(phasePattern) &&
       (!title || !phrase.includes(title)) &&
